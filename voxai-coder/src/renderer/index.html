@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-stR3w4vr25zKHYrJjFsgAcaiDvJ2tArUdrk8don+hE0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-izdWUETzeqZNtuDAdZ1uAbkQ/RexXy95wT8O9ra0DPg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VoxAI Coder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1594,7 +1595,9 @@ html[data-split] #ppToggle,html[data-split] .pp-divider,html[data-split] .previe
 html[data-split] .composer-keys,.pane-mode .composer-keys{display:none}
 .pane-title{font:700 14px Chivo,sans-serif;color:var(--ink);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;max-width:45%}
 .pane-x{flex:none;display:none;align-items:center;justify-content:center;width:26px;height:26px;border:0;border-radius:6px;background:none;color:var(--sub);cursor:pointer}
-.pane-mode .pane-x{display:inline-flex}
+/* Pinned to the header's right edge: the header clips what does not fit, and with the terminal open in
+   a narrow pane the X was pushed past the edge, under the terminal, where it could not be clicked. */
+.pane-mode .pane-x{display:inline-flex;position:sticky;right:0;z-index:1;background:var(--deep)}
 .pane-x:hover{background:var(--panel2);color:var(--ink)}
 /* The pane with the keyboard: a gold line under its header. */
 /* The active pane: where the session list opens what you pick (split.js). It was the pane with the
@@ -6196,6 +6199,9 @@ function renderSessionList(){
       // Drag it into the chat to open it side by side.
       b.draggable = true;
       b.ondragstart = (e) => { if (SELECTING()) { e.preventDefault(); return; } DRAG_SID = s.id; e.dataTransfer.setData(SESS_MIME, s.id); e.dataTransfer.effectAllowed = 'copy'; };
+      // Also on the row itself: the list is redrawn when anything changes, and a row taken out mid-drag
+      // sends its dragend nowhere -- the document never heard it, so the side panes stayed hidden.
+      b.ondragend = () => { document.dispatchEvent(new Event('dragend')); };
       if (SPLIT.panes.includes(s.id)) b.classList.add('in-pane');
       const busy = !!(viewStore.get(s.id) && viewStore.get(s.id).busy);
       const waiting = sessWaiting(s);
@@ -6782,14 +6788,16 @@ if (window.voxai.split) {
   // itself, from the main process). Clicks in the session list do not count: that is where you
   // pick what the active pane shows.
   if (!PANE) {
+    // A click or a key, not focus: focus also comes back by itself when the window is switched
+    // back to, and Windows hands it to a side pane -- which then became the active one, so the next
+    // session picked in the list replaced that pane's instead of opening here. Found by testing.
     const mine = () => { if (SPLIT.panes.length && SPLIT.active) window.voxai.split.setActive(''); };
     $('screen-work').addEventListener('pointerdown', mine, true);
-    $('screen-work').addEventListener('focusin', mine, true);
+    $('screen-work').addEventListener('keydown', mine, true);
   } else {
-    // A pane says so too (the main process also hears its window take focus).
     const mine = () => { if (SPLIT.active !== PANE) window.voxai.split.setActive(PANE); };
     document.addEventListener('pointerdown', mine, true);
-    document.addEventListener('focusin', mine, true);
+    document.addEventListener('keydown', mine, true);
   }
   // Dragging a session from the list: the panes step aside and a map of the layout covers
   // them. Drop on the spot it should go (the others fill the rest), on this pane to open it
@@ -6890,6 +6898,11 @@ if (window.voxai.split) {
     // The drag begins in the list; the map is up before the pointer reaches the chat.
     document.addEventListener('dragstart', (e) => { if (isSess(e) || DRAG_SID) setTimeout(openMap, 0); });
     document.addEventListener('dragend', () => { DRAG_SID = null; closeMap(); });
+    // No pointer events reach the page during a drag, so one arriving means the drag is over: if its
+    // end was never heard, put the panes back now.
+    const afterDrag = () => { if (map.classList.contains('on')) { DRAG_SID = null; closeMap(); } };
+    document.addEventListener('pointerdown', afterDrag, true);
+    document.addEventListener('pointermove', afterDrag, true);
   }
 }
 // A question answered in another pane: this page stops asking it.
@@ -6951,7 +6964,7 @@ const ASK_TITLES = {
   'web-search': 'Search the web?', spawn_agent: 'Start a sub-agent?', spawn_parallel: 'Start sub-agents?',
   computer: 'Control the browser?', browser_open: 'Open the browser?', browser_act: 'Control the browser?',
   'browser-act': 'Act on this website?', 'desktop-act': 'Use your keyboard and mouse?', 'desktop-look': 'Look at your desktop?',
-  mcp: 'Call an MCP tool?', mcp_call: 'Call an MCP tool?',
+  mcp: 'Call an MCP tool?', mcp_call: 'Call an MCP tool?', node_repl: 'Run JavaScript on this PC?',
 };
 function paintAsk(){
   const v = actView();

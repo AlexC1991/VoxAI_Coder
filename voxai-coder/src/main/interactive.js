@@ -121,8 +121,11 @@ async function runInteractive(command, opts = {}) {
     catch { return { ok: false, error: 'the app window could not be reached' }; }
 
     const ready = await Promise.race([readyFor(requestId), noPanel]);
-    if (!ready.ok) return { ok: false, error: ready.error };
+    // Both ways out stop listening: the no-panel answer left one term:ready listener behind per call.
+    clearTimeout(waitTimer);
     if (offReady) offReady();
+    if (!ready.ok) return { ok: false, error: ready.error };
+    if (opts.signal && opts.signal.aborted) return { ok: false, cancelled: true, error: 'stopped before it started' };
 
     // ---- 2. start the command on a pty and bind the panel to it ----
         const opened = terminals.open({
@@ -173,6 +176,12 @@ async function runInteractive(command, opts = {}) {
     active.set(state.id, state);
 
     const timer = setTimeout(() => { state.timedOut = true; try { terminals.close(state.id); } catch { /* gone */ } settle(); }, limitMs);
+    // Stop ends the command, as it ends a shell call's processes.
+    const onAbort = () => { state.cancelled = true; try { terminals.close(state.id); } catch { /* gone */ } settle(); };
+    if (opts.signal) {
+        opts.signal.addEventListener('abort', onAbort, { once: true });
+        state._offReady = () => opts.signal.removeEventListener('abort', onAbort);
+    }
 
     try { send('term:bind', { requestId, id: state.id, command, cwd }); } catch { /* gone */ }
 

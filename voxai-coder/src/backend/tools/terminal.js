@@ -87,7 +87,8 @@ function makeTerminalTool({ interactive }) {
         // It runs with the user's own privileges on purpose, so it is approved like any
         // other shell command — the user sees the full text before anything starts.
         await ctx.checkPermission('shell', command);
-        return interactive(command, { cwd: ctx.workdir, timeoutSecs: args.timeout_secs });
+        // Stop ends the command too: it ran on for up to timeout_secs after the run had stopped.
+        return interactive(command, { cwd: ctx.workdir, timeoutSecs: args.timeout_secs, signal: ctx.signal });
       }
 
       throw new Error('unknown terminal tool');

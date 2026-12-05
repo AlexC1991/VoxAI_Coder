@@ -101,19 +101,49 @@ function estimateSessionTokens(session, systemPrompt = '') {
   return total;
 }
 
-/** Walk messages from the tail, return how many newest messages fit `recentTokensMax`. */
+/** One message's tokens, counted as estimateSessionTokens counts them. */
+function messageTokens(m) {
+  if (!m) return 0;
+  const c = m.content;
+  let t = typeof c === 'string' || Array.isArray(c) ? estimateTokens(c) : (c != null ? 16 : 0);
+  if (m.tool_calls) t += estimateTokens(m.tool_calls);
+  return t;
+}
+
+/**
+ * Walk messages from the tail, return how many newest messages fit `recentTokensMax`.
+ *
+ * Sized as the request is: it counted a screenshot by the length of its base64 (a hundred
+ * times what it costs) and a write call as nothing (its arguments hold the whole file). On real
+ * sessions with screenshots it kept 2-5% of the conversation instead of a quarter, so the model
+ * lost its recent work, read it all again, and filled up again within a run or two.
+ */
 function splitPoint(msgs, recentTokensMax, keepMin = COMPACT_KEEP_RECENT) {
   let splitAt = 0;
-  let keptChars = 0;
+  let kept = 0;
   for (let i = msgs.length - 1; i >= 0; i--) {
-    const m = msgs[i];
-    const t = typeof m.content === 'string' ? m.content.length : (Array.isArray(m.content) ? JSON.stringify(m.content).length : 64);
-    if (splitAt > 0 && (keptChars / 4) > recentTokensMax) break;
-    keptChars += t;
+    if (splitAt > 0 && kept > recentTokensMax) break;
+    kept += messageTokens(msgs[i]);
     splitAt += 1;
     if ((msgs.length - splitAt) <= keepMin - 1) break; // always keep at least RECENT msgs
   }
   return splitAt;
+}
+
+/**
+ * The kept part never starts on a tool result: its call would be summarised away, and a request
+ * that starts with an answer to no call is refused. It grows back to take in the call instead of
+ * shrinking -- shrinking past a big tool result at the end left nothing to keep, and the summary
+ * gave up ("no-split") exactly when the conversation was too big. Shrinks only if no call is found.
+ */
+function alignSplit(msgs, splitAt) {
+  let at = splitAt;
+  while (at > 0 && at < msgs.length && msgs[msgs.length - at] && msgs[msgs.length - at].role === 'tool') at++;
+  if (at < msgs.length && msgs[msgs.length - at] && msgs[msgs.length - at].role !== 'tool') return at;
+  // Every message back to the start is a tool result (or there was nothing to grow into).
+  at = splitAt;
+  while (at > 0 && msgs[msgs.length - at] && msgs[msgs.length - at].role === 'tool') at--;
+  return at;
 }
 
 /*
@@ -265,6 +295,16 @@ function buildRecap(old, opts = {}) {
  *     limit, re-run with a tighter keep window (15% → 8% → 4% → 2%) until it
  *     fits, or until only the recap + COMPACT_KEEP_RECENT messages remain.
  */
+/**
+ * A /goal remembers the message its work began at. A summary renumbers the conversation, so that
+ * index pointed past the end: the goal check read an empty transcript, answered "not met" every
+ * time, and the goal loop spent up to its budget. The summary holds what came before, so the
+ * check reads from the start.
+ */
+function rebaseGoal(session) {
+  if (session && session.goal && session.goal.fromMessage) session.goal.fromMessage = 0;
+}
+
 function compactSession(session, opts = {}) {
   const contextLimit = Number(opts.contextLimit) > 0 ? Number(opts.contextLimit) : defaultContextLimit();
   const threshold = opts.threshold != null ? Number(opts.threshold) : defaultThreshold();
@@ -297,11 +337,9 @@ function compactSession(session, opts = {}) {
   let best = null;
   for (const frac of keepFractions) {
     const effectiveKeepTokens = Math.max(256, Math.floor(budget * frac));
-    let splitAt = splitPoint(msgs, effectiveKeepTokens, keepMin);
-    // Never keep a tool result whose call was folded away: a request that starts with one is
-    // refused by models that check. (Compacting mid-run, for a model on this PC, can cut there.)
-    while (splitAt > 0 && msgs[msgs.length - splitAt] && msgs[msgs.length - splitAt].role === 'tool') splitAt--;
-    if (splitAt <= 0) break;
+    // Never keep a tool result whose call was folded away (alignSplit).
+    const splitAt = alignSplit(msgs, splitPoint(msgs, effectiveKeepTokens, keepMin));
+    if (splitAt <= 0 || splitAt >= msgs.length) break;
     const old = msgs.slice(0, msgs.length - splitAt);
     const recent = msgs.slice(msgs.length - splitAt);
     // About a seventh of the room the conversation may use, so a 16k local model keeps space to work.
@@ -328,6 +366,7 @@ function compactSession(session, opts = {}) {
     };
     if (fits) {
       session.compactedAt = new Date().toISOString();
+      rebaseGoal(session);
       // A summary edits the history: thinking kept for Anthropic (providers/anthropic.js) no longer fits it.
       session.messages = require('./providers/direct').stripRaw(compacted);
       session.stops = [];   // their positions were in the old numbering
@@ -341,6 +380,7 @@ function compactSession(session, opts = {}) {
   // request is as small as we can make it (never silently send oversized).
   if (best) {
     session.compactedAt = new Date().toISOString();
+    rebaseGoal(session);
     session.messages = require('./providers/direct').stripRaw(best.compactedMessages);
     session.stops = [];
     best.session = session;
@@ -350,4 +390,4 @@ function compactSession(session, opts = {}) {
   return { compacted: false, estimatedBefore, budget, hardLimit, reason: 'no-split', fitsHardLimit: estimatedBefore <= hardLimit };
 }
 
-module.exports = { compactSession, estimateSessionTokens, estimateTokens, COMPACT_KEEP_RECENT, MAX_SUMMARY_CHARS, defaultContextLimit, defaultHardFraction };
+module.exports = { messageTokens, alignSplit, splitPoint, compactSession, estimateSessionTokens, estimateTokens, COMPACT_KEEP_RECENT, MAX_SUMMARY_CHARS, defaultContextLimit, defaultHardFraction };

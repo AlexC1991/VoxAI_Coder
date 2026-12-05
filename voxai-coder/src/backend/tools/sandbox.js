@@ -46,7 +46,11 @@ const AUTO_LEVEL = {
   read: 0, glob: 0, grep: 0, stat: 0, search: 0, todo: 0, skills_list: 0, skill_load: 0,
   mcp_list_tools: 0, doc_rag: 0, web_fetch: 1, web_search: 1,
   write: 1, edit: 1, patch: 1, mkdir: 1, move: 1, remove: 1, lsp: 0, memory: 1,
-  worktree: 1, snapshot: 0, node_repl: 1, spawn_agent: 2, artifact_publish: 0,
+  worktree: 1, snapshot: 0,
+  // Not a sandbox: what it is given (JSON, Array, console...) are the app's own objects, and
+  // Array.constructor('return process')() reaches the app's process -- child_process, the disk,
+  // everything. So it is asked for like a command. Found in a review; proven with plain Node.
+  node_repl: 3, spawn_agent: 2, artifact_publish: 0,
   browser_open: 3, browser_act: 3, browser_screenshot: 3, shell: 3, mcp_call: 3,
   ask_user: 0, ask_confirm: 0, build_state: 1,
   agents: 0, 'agents:cancel': 0, 'agents:wait': 0,

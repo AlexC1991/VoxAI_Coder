@@ -493,6 +493,14 @@ const SYSTEM = (workdir, access, planMode = false, durable = '', webSearchOn = t
   `When you mention a file, use its path relative to the project folder (hello.html, src/app.js) -- never a file:/// address or the full absolute path. ` +
   `For multi-step work, set out the plan with the todo tool first, then call it again with the whole list whenever a step starts or finishes (mark it active, then done); the user follows it above the message box. Explain briefly, then act. ` +
   `Prefer small verified steps: read → change → run tests → report. ` +
+  // Some models (GPT above all) did whatever was asked and took every claim as fact: a request
+  // resting on a wrong idea was carried out, and a test result that contradicted the plan was
+  // explained away. What a careful colleague does instead:
+  `Think critically, as a careful senior engineer would. If a request rests on something you find is not true (the ` +
+  `code or a file says otherwise), stop before changing anything: tell the user what you found and ask with ask_user ` +
+  `how to go on -- do not carry it out and mention the mismatch afterwards. If it would break something or there is a ` +
+  `clearly better way, say so in a sentence and recommend it -- do not just agree. Check claims (the user's, a tool's, your own earlier ones) against the code before you rely on ` +
+  `them, and when a result contradicts what you expected, find out why instead of explaining it away. ` +
   // Guessing on a preference built the wrong thing; asking about everything wore the
   // user out. Ask the few that matter, together, with choices.
   `When building something where the user's preferences matter and the request leaves them open ` +
@@ -773,6 +781,8 @@ async function* runAgent(opts) {
     a = a || {};
     const act = String(a.action || a.op || '');
     if (name === 'shell') return { kind: 'shell', target: String(a.command || '') };
+    // The whole snippet: it can do anything a command can (sandbox.js, node_repl).
+    if (name === 'node_repl') return { kind: 'node_repl', target: String(a.code || '') };
     if (['write', 'edit', 'patch'].includes(name) || (name === 'fs' && ['mkdir', 'move', 'remove'].includes(act))) {
       return { kind: 'write-file', target: String(a.path || a.source || a.file || '') || summarizeArgs(a) };
     }
@@ -1095,6 +1105,34 @@ async function* runAgent(opts) {
     // to a text-only model after sending an image otherwise failed every request with
     // "No endpoints found that support image input" -- the session was stuck. The saved
     // history keeps the image, so a vision model still sees it later. Found in a live run.
+    // Summarised during a run too, not only when a message is sent. A long run added up to 8,000
+    // characters a tool call with nothing to stop it, past the limit: OpenRouter's middle-out then
+    // dropped messages from the middle on its own, a direct Claude or OpenAI key failed with a 400,
+    // and the next message you sent summarised every time. Here it waits for the hard limit (90%
+    // by default), so a run is not interrupted at the 80% where a new message summarises.
+    if (turn > 0) {
+      const hardAt = Math.floor(ctxLimit * (Number(hardFraction) > 0 ? Number(hardFraction) : 0.9));
+      const now = estimateSessionTokens(session, systemPrompt);
+      if (now > hardAt) {
+        yield { type: 'compacting', estimatedBefore: now, contextLimit: ctxLimit };
+        const mid = compactSession(session, {
+          contextLimit: ctxLimit,
+          threshold: ctxThreshold,
+          hardFraction: hardFraction != null ? Number(hardFraction) : undefined,
+          systemPrompt,
+          force: true,
+        });
+        if (mid.compacted) {
+          refreezePrompt();
+          yield {
+            type: 'compacted', dropped: mid.dropped, keptRecent: mid.keptRecent, summaryChars: mid.summaryChars,
+            estimatedBefore: mid.estimatedBefore, estimatedAfter: mid.estimatedAfter, budget: mid.budget,
+            hardLimit: mid.hardLimit, reason: 'mid-run', fitsHardLimit: mid.fitsHardLimit,
+          };
+        }
+        yield contextEvent();
+      }
+    }
     const history = modelVision === false ? withoutImages(session.messages) : session.messages;
     const messages = [{ role: 'system', content: systemPrompt }, ...history];
     const { ALL: builtTools } = tools.buildTools({
@@ -1145,6 +1183,7 @@ async function* runAgent(opts) {
     const toolCalls = [];
     let finishReason = null;
     let turnRaw = null;
+    let turnReasoning = null;
     try {
       // A busy or failing provider, or a rate limit, usually passes in seconds; each one
       // used to end the run. Retried twice, a few seconds apart -- only while nothing of
@@ -1221,6 +1260,9 @@ async function* runAgent(opts) {
       finishReason = r.finishReason || null;
       // Anthropic's own turn (direct key): its thinking goes back with the tool results.
       turnRaw = (r.raw && r.raw.anthropic) || null;
+      // The model's own reasoning (OpenRouter's reasoning_details): goes back with this turn's
+      // tool results, for this model only (providers/openrouter.js withReasoning).
+      turnReasoning = Array.isArray(r.reasoningDetails) && r.reasoningDetails.length ? { model, details: r.reasoningDetails } : null;
       effortNext = null;   // the lower level was for one turn
       // 'length' = the model was cut off at max_tokens mid-generation. Any tool call
       // in this turn may carry truncated arguments JSON, so say so rather than
@@ -1393,6 +1435,7 @@ async function* runAgent(opts) {
       role: 'assistant', content: content || null,
       tool_calls: toolCalls.map((t) => ({ id: t.id, type: 'function', function: { name: t.name, arguments: t.arguments } })),
       ...(turnRaw ? { _anthropic: turnRaw } : {}),
+      ...(turnReasoning ? { _reasoning: turnReasoning } : {}),
     });
 
     const turnImages = [];
@@ -1461,7 +1504,8 @@ async function* runAgent(opts) {
         // Folded surfaces carry the operation in `action`, so name alone is not
         // enough: `fs` is only mutating for mkdir/move/remove, and `computer`
         // drives a real browser so it counts throughout.
-        const MUTATING = ['write', 'edit', 'patch', 'shell', 'spawn_agent', 'spawn_parallel', 'worktree', 'computer'];
+        // node_repl and terminal_run run code and commands like shell does.
+        const MUTATING = ['write', 'edit', 'patch', 'shell', 'terminal_run', 'node_repl', 'spawn_agent', 'spawn_parallel', 'worktree', 'computer'];
         const MUTATING_ACTIONS = { fs: ['mkdir', 'move', 'remove'], mcp: ['call'], snapshot: ['restore'] };
         const act = args && (args.action || args.op);
         // Looking is what planning is for: `dir` or `git status` changes nothing.
@@ -1514,7 +1558,8 @@ async function* runAgent(opts) {
             throw new Error(`sandbox: ${pol.reason}`);
           }
         }
-        if (tc.name === 'shell') {
+        // terminal_run is a command too: the block list held for shell only, so "format D:" ran there.
+        if (tc.name === 'shell' || tc.name === 'terminal_run') {
           const sh = args.command ? checkShellCommand(args.command) : { blocked: false };
           if (sh.blocked) throw new Error('sandbox: dangerous shell command blocked');
         }

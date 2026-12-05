@@ -2330,7 +2330,10 @@ async function drain(gen) {
     S2.hold(false);
     check('while a session is dragged the panes step aside, and come back where they were', hidden && stillHidden && children.every((v) => v.visible === true), children.map((v) => v.visible));
     // The active pane: the session list opens into the pane you were working in, not always the first.
-    const focusOf = (sid) => children.find((v) => S2.paneOf(v.webContents) === sid).webContents.handlers.focus();
+    // A pane's page sets it on its own click or key (Windows hands focus back to a pane after the
+    // window blurs, so the pane's focus event must not set it: list clicks then went into the pane).
+    const focusOf = (sid) => S2.setActive(sid);
+    check('a pane taking window focus does not make it active', children.every((v) => !v.webContents.handlers || !v.webContents.handlers.focus), 'focus');
     check('nothing picked yet: the list acts on the first page', S2.state().active === '', S2.state());
     focusOf('d');
     check('clicking or typing in a pane makes it the active one, and every page hears', S2.state().active === 'd' && sent.some(([n, ch, st]) => n === 'first' && ch === 'split:state' && st.active === 'd'), S2.state());

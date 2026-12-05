@@ -119,7 +119,7 @@ function check(name, ok, detail) {
   const OR = fs.readFileSync(path.join(ROOT, 'src/backend/providers/openrouter.js'), 'utf8');
   const AG = fs.readFileSync(path.join(ROOT, 'src/backend/agent.js'), 'utf8');
   check('keys are stored encrypted like the others, and an empty one removes it', MAIN.includes("for (const k of ['anthropicKey', 'openaiKey']) {") && MAIN.includes('if (patch[k]) raw[k] = encryptSecret(String(patch[k]).trim());'));
-  check('OpenRouter hands the call over first, and never sends Anthropic\'s kept turns on', OR.includes('if (direct.routeOf(opts && opts.model)) return direct.chatCompletions(opts);') && OR.includes('messages: direct.stripRaw(opts.messages)'));
+  check('OpenRouter hands the call over first, and never sends Anthropic\'s kept turns on', OR.includes('if (direct.routeOf(opts && opts.model)) return direct.chatCompletions(opts);') && OR.includes('messages: direct.stripRaw(isLocal(opts.model) ? opts.messages : withReasoning(opts.messages, opts.model))'));
   check('the agent keeps the turn on the saved message; a summary drops it', AG.includes('...(turnRaw ? { _anthropic: turnRaw } : {}),') && fs.readFileSync(path.join(ROOT, 'src/backend/compact.js'), 'utf8').includes("require('./providers/direct').stripRaw("));
   check('Settings has both keys, removable; spend on them does not count down the OpenRouter balance', HTML.includes('id="fAntKey"') && HTML.includes('id="fOaiKey"') && HTML.includes('id="btnAntRemove"')
     && HTML.includes('if (!u.direct) balanceSpend(step);'));

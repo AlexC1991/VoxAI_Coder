@@ -15,8 +15,8 @@
  *   - provider.require_parameters so a request is never routed somewhere that
  *     silently drops the tools array
  *   - transforms: middle-out as an overflow net
- * Still not implemented: Gemini `$ref` schema sanitising, and round-tripping
- * `reasoning_details` back into the request for reasoning models.
+ * Still not implemented: Gemini `$ref` schema sanitising. reasoning_details go back on this
+ * run's tool-call turns (mergeReasoningDetails, withReasoning).
  */
 
 const DEFAULT_HOST = 'https://openrouter.ai';
@@ -263,7 +263,9 @@ async function chatCompletions(opts) {
   const direct = require('./direct');
   if (direct.routeOf(opts && opts.model)) return direct.chatCompletions(opts);
   // A turn Anthropic sent (kept for its thinking, providers/anthropic.js) is not for anyone else.
-  if (opts && Array.isArray(opts.messages)) opts = { ...opts, messages: direct.stripRaw(opts.messages) };
+  if (opts && Array.isArray(opts.messages)) {
+    opts = { ...opts, messages: direct.stripRaw(isLocal(opts.model) ? opts.messages : withReasoning(opts.messages, opts.model)) };
+  }
   if (isLocal(opts && opts.model)) {
     const { model, messages, tools, maxTokens = 16384, temperature, signal, onEvent, slowStopMs = 0 } = opts;
     // Its own abort, so a request too slow to finish can be ended here and say why.
@@ -542,6 +544,7 @@ async function consumeSSE(body, onEvent, idleMs) {
   let usage = null;
   let finishReason = null;
   let nextImplicitIndex = 0; // fallback when a provider omits tool_calls[].index
+  const details = [];        // reasoning_details, merged (mergeReasoningDetails)
 
   const emit = (e) => { try { onEvent && onEvent(e); } catch { /* renderer gone */ } };
 
@@ -602,6 +605,7 @@ async function consumeSSE(body, onEvent, idleMs) {
       if (typeof reasoning === 'string' && reasoning) {
         emit({ reasoning: reasoning });
       }
+      if (Array.isArray(delta.reasoning_details)) mergeReasoningDetails(details, delta.reasoning_details);
       if (Array.isArray(delta.tool_calls)) {
         for (const tc of delta.tool_calls) {
           // Index may legitimately start at 1 (OpenRouter's Anthropic gateway reuses
@@ -632,7 +636,52 @@ async function consumeSSE(body, onEvent, idleMs) {
     .map((e) => e[1])
     .filter((t) => t.name);
   emit({ done: true });
-  return { content, toolCalls: calls, usage, finishReason, raw: {} };
+  return { content, toolCalls: calls, usage, finishReason, reasoningDetails: details, raw: {} };
+}
+
+/**
+ * The model's reasoning as OpenRouter streams it (`delta.reasoning_details`): Gemini's thought
+ * signatures, OpenAI's encrypted reasoning, Claude's signed thinking. Sent back on the tool-call
+ * turn it came with (withReasoning), so the model carries on from its own thinking instead of
+ * starting cold after every tool result. Before this, Gemini reasoned afresh on each step and
+ * GPT lost the plan it had made, and simply went along with whatever the last result said.
+ *
+ * A stream sends each item in pieces that share an `index`: text, summary and data are joined;
+ * anything else (signature, id, format) is the latest value. Items without an index are whole.
+ */
+function mergeReasoningDetails(details, parts) {
+  for (const d of parts) {
+    if (!d || typeof d !== 'object') continue;
+    const at = Number.isInteger(d.index) ? details.findIndex((x) => x.index === d.index && (!d.type || x.type === d.type)) : -1;
+    if (at < 0) { details.push({ ...d }); continue; }
+    const cur = details[at];
+    for (const [k, v] of Object.entries(d)) {
+      if (v == null || k === 'index' || k === 'type') continue;
+      if ((k === 'text' || k === 'summary' || k === 'data') && typeof v === 'string') cur[k] = (cur[k] || '') + v;
+      else cur[k] = v;
+    }
+  }
+  return details;
+}
+
+/**
+ * The request's messages with the model's own reasoning put back: on the assistant turns since the
+ * last user message (this run's tool loop, the only part a model continues from), and only when
+ * the same model wrote it -- another model cannot read it. Older turns go without, as Anthropic and
+ * Gemini expect, which keeps requests from growing with every past thought.
+ */
+function withReasoning(messages, model) {
+  if (!Array.isArray(messages)) return messages;
+  let lastUser = -1;
+  messages.forEach((m, i) => { if (m && m.role === 'user') lastUser = i; });
+  return messages.map((m, i) => {
+    if (!m || !m._reasoning) return m;
+    const { _reasoning, ...rest } = m;
+    if (i > lastUser && _reasoning.model === model && Array.isArray(_reasoning.details) && _reasoning.details.length) {
+      return { ...rest, reasoning_details: _reasoning.details };
+    }
+    return rest;
+  });
 }
 
 /** One-shot non-streaming variant (cheap turns, key test). */
@@ -660,4 +709,4 @@ async function chatOnce({ apiKey, host = DEFAULT_HOST, model, messages, maxToken
   return JSON.parse(text);
 }
 
-module.exports = { consumeSSE, helperEffort, chatCompletions, chatOnce, responseError, freeUse, localEndpoint, flexRoute, wireModel, isLocal, recoverToolCalls, watchLocalSpeed, DEFAULT_HOST, applyCacheBreakpoints, cacheMode, reasoningParam, normalizeReasoning, nearestEffort, EFFORTS };
+module.exports = { consumeSSE, mergeReasoningDetails, withReasoning, helperEffort, chatCompletions, chatOnce, responseError, freeUse, localEndpoint, flexRoute, wireModel, isLocal, recoverToolCalls, watchLocalSpeed, DEFAULT_HOST, applyCacheBreakpoints, cacheMode, reasoningParam, normalizeReasoning, nearestEffort, EFFORTS };

@@ -49,8 +49,14 @@ function createSplit({ rootV, WebContentsView, prefs, pageFile, guard, first, on
     rootV.addChildView(view);
     guard(view.webContents);
     view.webContents.loadFile(pageFile, { query: { pane: sid } });
-    // Clicking or typing in a pane makes it the one the session list opens into.
-    view.webContents.on('focus', () => setActive(sid));
+    // A pane whose page crashed kept its last picture, X and all, and nothing in it answered. Load it again.
+    view.webContents.on('render-process-gone', (_e, d) => {
+      if (!find(sid) || (d && d.reason === 'clean-exit')) return;
+      setTimeout(() => { try { if (find(sid) && !view.webContents.isDestroyed()) view.webContents.loadFile(pageFile, { query: { pane: sid } }); } catch { /* closed meanwhile */ } }, 500);
+    });
+    // Clicking or typing in a pane makes it the one the session list opens into -- said by the pane's
+    // page (index.html), not by focus: the window taking focus back gave it to a side pane, opening a
+    // pane did too, and the session you picked in the list then replaced that pane's.
     const i = Number.isInteger(at) && at >= 0 && at < panes.length ? at : panes.length;
     panes.splice(i, 0, { sid, view });
     changed();

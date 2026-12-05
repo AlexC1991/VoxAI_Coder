@@ -1851,6 +1851,7 @@ app.whenReady().then(() => {
             return interactive.runInteractive(command, {
               cwd: (o && o.cwd) || sess.workdir,
               timeoutSecs: o && o.timeoutSecs,
+              signal: o && o.signal,
               terminals,
               send: (ch, data) => allRenderers().send(ch, data),
             });
@@ -2132,7 +2133,14 @@ app.whenReady().then(() => {
   ipcMain.handle('agent:compact', async (_e, { sessionId }) => {
     if (!sessionId) return { ok: false, error: 'no session' };
     const sess = await getLive(sessionId);
-    const comp = compactSession(sess, { force: true, systemPrompt: 'You are Vox, the coding agent.' });
+    // Your context size and threshold, as the automatic summary uses: it used the built-in 200k
+    // and 80%, so the button and the automatic one kept different amounts.
+    const st0 = getSettings(false);
+    const comp = compactSession(sess, {
+      force: true, systemPrompt: 'You are Vox, the coding agent.',
+      ...(Number(st0.contextLimit) > 0 ? { contextLimit: Number(st0.contextLimit) } : {}),
+      ...(Number(st0.compactThreshold) > 0 ? { threshold: Number(st0.compactThreshold) } : {}),
+    });
     try { await store.saveSession(userData(), sess); } catch {}
     const c = allRenderers();
     if (comp.compacted) c && c.send('agent:event', { sessionId, runKey: 'manual', event: {

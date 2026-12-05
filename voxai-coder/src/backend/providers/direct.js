@@ -85,11 +85,14 @@ async function openaiPost(body, apiKey, signal) {
   return res;
 }
 
-/** A turn Anthropic sent back (kept for its thinking) means nothing to any other API. */
+/**
+ * A turn kept with its maker's own reasoning -- Anthropic's raw turn, OpenRouter's
+ * reasoning_details (`_reasoning`) -- means nothing to any other API.
+ */
 function stripRaw(messages) {
   return (Array.isArray(messages) ? messages : []).map((m) => {
-    if (!m || !m._anthropic) return m;
-    const { _anthropic, ...rest } = m;   // eslint-disable-line no-unused-vars
+    if (!m || (!m._anthropic && !m._reasoning)) return m;
+    const { _anthropic, _reasoning, ...rest } = m;   // eslint-disable-line no-unused-vars
     return rest;
   });
 }
