@@ -1228,15 +1228,25 @@ async function* runAgent(opts) {
       // used to end the run. Retried twice, a few seconds apart -- only while nothing of
       // the answer has been shown, and never after Stop.
       let r = null, squeezed = false;
+      // Statistics (stats.js): this request's wait, its first token and its tries.
+      const reqT0 = Date.now();
+      let reqFirst = 0, reqTries = 0;
+      // The tools offered this turn. A change (load_tools, a deferred tool first used) changes the
+      // start of the request, so this turn cannot be a cache hit: expected, not worth a warning.
+      const offeredNow = offeredTools(toolList);
+      const toolsKey = offeredNow.map((t) => t.def.function.name).join(',');
+      const toolsChanged = session._lastToolsKey != null && session._lastToolsKey !== toolsKey;
+      session._lastToolsKey = toolsKey;
       for (let attempt = 0; ; attempt++) {
         let streamed = false;
+        reqTries = attempt + 1;
         try {
           r = await chatCompletions({
             apiKey, host, model, messages,
             // Hidden tools (tools/index.js) still run when called by name; they are not offered.
             // Deferred ones are offered once the session loads or uses them (load_tools); a role
             // with its own tool list, and a Team planner (it delegates from the start), get theirs.
-            tools: offeredTools(toolList).map((t) => t.def),
+            tools: offeredNow.map((t) => t.def),
             reasoningEffort: effortNext || reasoningEffort, reasoningSpec, maxTokens, signal, cacheTtl,
             sessionId: session.id,   // sticky routing — keeps the cache on one upstream
             // A Team coder on a starved local engine ends its request with the reason, so the
@@ -1244,6 +1254,7 @@ async function* runAgent(opts) {
             ...(localModel && isSubAgent ? { slowStopMs: Number(process.env.VOX_LOCAL_SLOW_STOP_MS) || 120000 } : {}),
             onEvent: (e) => {
               if (e.slow && onLiveEvent) { try { onLiveEvent({ type: 'warning', code: 'local-slow', message: e.slow.message }); } catch {} }
+              if ((e.token || e.reasoning) && !reqFirst) reqFirst = Date.now();
               if (e.token) {
                 streamed = true;
                 content += e.token;
@@ -1294,6 +1305,7 @@ async function* runAgent(opts) {
           if (signal && signal.aborted) throw callErr;
         }
       }
+      const reqEnd = Date.now();
       content = r.content;
       toolCalls.push(...r.toolCalls);
       finishReason = r.finishReason || null;
@@ -1342,7 +1354,7 @@ async function* runAgent(opts) {
         const warnAt = Number(process.env.VOX_CACHE_MISS_WARN_TOKENS) > 0 ? Number(process.env.VOX_CACHE_MISS_WARN_TOKENS) : 8000;
         // Only warn on a REPORTED zero. If the provider says nothing about caching we
         // genuinely do not know, and crying wolf costs more trust than it saves money.
-        if (turn > 0 && prompt > warnAt && cached === 0 && !session._cacheWarned) {
+        if (turn > 0 && prompt > warnAt && cached === 0 && !toolsChanged && !session._cacheWarned) {
           session._cacheWarned = true;
           emitQueue.push({
             type: 'warning',
@@ -1354,6 +1366,21 @@ async function* runAgent(opts) {
         }
         emitQueue.push({ type: 'usage', usage: r.usage });
       }
+      // One line in the Statistics window's record (stats.js) per answered request: the wait
+      // to its first token, the whole request, its tries, what the cache served and who served it.
+      try {
+        const u = r.usage || {};
+        const first = Number(r.firstAt) || reqFirst || 0;
+        const dt = (u.completion_tokens_details || {}).reasoning_tokens;
+        require('./stats').addRequest(userData, {
+          at: new Date(reqT0).toISOString(), session: session.id, model, provider: r.provider || '',
+          sub: !!isSubAgent, ms: reqEnd - reqT0, firstMs: first ? first - reqT0 : null, tries: reqTries,
+          input: Number(u.prompt_tokens) || 0, output: Number(u.completion_tokens) || 0,
+          cached: r.usage ? cacheReadTokens(u) : null, reasoning: Number(dt) || 0,
+          cost: r.usage ? turnCost(u, priceIn, priceOut).usd : 0,
+          finish: finishReason || '', toolCalls: (r.toolCalls || []).length,
+        });
+      } catch { /* statistics never stop a run */ }
     } catch (err) {
       while (emitQueue.length) yield emitQueue.shift();
       // Stopping aborts the request mid-stream. That is the user's Stop, not a failure,

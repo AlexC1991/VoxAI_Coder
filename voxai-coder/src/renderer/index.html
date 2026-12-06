@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-O/7YyqOskvRVxXD+q9uYbJVuZ81qrMcwdUCOWHaGhuQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-yqkxaVlmrpdu+HbMIx+tQlzsQ+wM/wbr+X5Bvj2dDkM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VoxAI Coder</title>
@@ -674,6 +674,37 @@ tests"). Scroll the row instead of breaking words:
 .usage-modal .ug-row .m{font-weight:600;font-size:13px}
 .usage-modal .ug-row .tk,.usage-modal .ug-row .t,.usage-modal .ug-row .cost{text-align:right;margin:0;font-variant-numeric:tabular-nums}
 @media (max-width:620px){.usage-modal .usage-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.um-cols,.usage-modal .ug-row{grid-template-columns:minmax(0,1fr) 70px 64px}.um-cols span:nth-child(3),.usage-modal .ug-row .t{display:none}}
+/* ---- Statistics (backend/stats.js): a test bed for models ---- */
+#statsModalBg{z-index:60}
+.stats-modal{width:min(1040px,94vw);max-height:min(760px,88vh)}
+.st-head-r{margin-left:auto;display:flex;align-items:center;gap:8px}
+.st-head-r select{background:var(--panel2);color:var(--ink);border:1px solid var(--edge2);border-radius:8px;padding:5px 8px;font:12.5px Chivo,sans-serif}
+.st-tabs{display:flex;gap:4px;padding:8px 18px 0;border-bottom:1px solid var(--edge)}
+.st-tabs button{border:0;background:none;color:var(--dim);font:13px Chivo,sans-serif;padding:7px 12px;border-radius:8px 8px 0 0;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.st-tabs button:hover{color:var(--ink)}
+.st-tabs button.on{color:var(--ink);border-bottom-color:var(--gold)}
+.st-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.st-tile{padding:9px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--panel2);min-width:0}
+.st-tile .k{font-size:10.5px;letter-spacing:.08em;font-weight:700;color:var(--faint);text-transform:uppercase}
+.st-tile .v{font:600 16px "Sometype Mono",monospace;color:var(--ink);margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-tile:first-child .v{color:var(--gold)}
+.st-note{font-size:12.5px;color:var(--faint);line-height:1.55;margin:0}
+.st-wrap{overflow:auto;border:1px solid var(--edge);border-radius:8px}
+.st-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.st-table th{position:sticky;top:0;background:var(--panel2);color:var(--faint);font-weight:700;font-size:11px;letter-spacing:.04em;text-align:right;padding:7px 9px;border-bottom:1px solid var(--edge);white-space:nowrap;cursor:default}
+.st-table th:first-child,.st-table td:first-child{text-align:left}
+.st-table td{padding:6px 9px;border-bottom:1px solid var(--edge);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--dim)}
+.st-table td:first-child{color:var(--ink);max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.st-table tr:last-child td{border-bottom:0}
+.st-table .mono{font-family:"Sometype Mono",monospace}
+.st-table .good{color:var(--add)}.st-table .bad{color:var(--del,#e5766b)}.st-table .muted{color:var(--faint)}
+.st-table small{display:block;font-size:11px;color:var(--faint)}
+.st-table small.better{color:var(--add)}.st-table small.worse{color:var(--del,#e5766b)}
+.st-pick{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;color:var(--dim)}
+.st-pick label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.st-pick select{background:var(--panel2);color:var(--ink);border:1px solid var(--edge2);border-radius:8px;padding:4px 8px;font:12.5px Chivo,sans-serif;max-width:280px}
+.st-empty{padding:30px 10px;text-align:center;color:var(--faint);font-size:13px;line-height:1.6}
+@media (max-width:760px){.st-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* the update note above the sidebar footer: dismissable */
 .upd-pill{cursor:default}
 .upd-pill .upd-txt{border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -1263,8 +1294,14 @@ tests"). Scroll the row instead of breaking words:
 .composer-row{overflow:visible}
 #chipModel{flex:0 1 auto;min-width:56px}
 #chipModelVal{overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* Team gives way too: it was flex:none, so with Team on the row ran past the box and
+   pushed Send (Stop, mid-run) off the right edge. It shares the squeeze with the model's name. */
+#chipTeam{flex:0 1 auto;min-width:34px}
+#chipTeamVal{overflow:hidden;text-overflow:ellipsis;min-width:0}
 @container (max-width:600px){
   .composer-row .chip .gl,.composer-row .vdiv{display:none}
+  #chipTeam.on .gl{display:inline}
+  #chipTeam.on #chipTeamVal{display:none}
   #ctxMeterPct{display:none}
 }
 @container (max-width:470px){
@@ -1274,6 +1311,8 @@ tests"). Scroll the row instead of breaking words:
   .composer-row .plan-sw{font-size:0;gap:0}
   .composer-row .chip .cv{display:none}
   #btnMic{display:none}
+  /* with Team on, the model's name gives a little more room so Send still fits */
+  .composer-row:has(#chipTeam.on:not([hidden])) #chipModel{min-width:80px}
 }
 .box{overflow:hidden}
 .box #prompt::placeholder{color:var(--sub)}
@@ -1834,6 +1873,7 @@ html[data-split].pane-on #screen-work,.pane-mode.pane-on #screen-work{box-shadow
       <span class="tb-name">VoxAI&nbsp;Coder</span>
       <span class="tb-crumb"><span class="tb-sep" id="tbProjSep" hidden>/</span><span class="tb-proj" id="tbProj"></span><span class="tb-sep">/</span><span class="tb-title" id="tbTitle">New session</span></span>
       <span class="tb-spacer"></span>
+      <button class="tb-btn" id="btnStats" type="button" title="Statistics: how each model performs in your runs" aria-label="Statistics"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="20" x2="20" y2="20"/><rect x="5.5" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="6" width="3" height="12" rx="1"/><rect x="15.5" y="13" width="3" height="5" rx="1"/></svg></button>
       <button class="tb-btn" id="btnSettings" type="button" title="Settings" aria-label="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <div class="window-buttons" role="group" aria-label="Window controls">
         <button id="btnWinMin" title="Minimise" aria-label="Minimise">
@@ -2034,6 +2074,14 @@ html[data-split].pane-on #screen-work,.pane-mode.pane-on #screen-work{box-shadow
     <div><div class="um-cols" id="usageCols"><button type="button" class="um-sort" data-k="model" data-dir=""><span>Model</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></svg></button><button type="button" class="um-sort" data-k="tokens" data-dir=""><span>Tokens</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></svg></button><button type="button" class="um-sort" data-k="requests" data-dir=""><span>Requests</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></svg></button><button type="button" class="um-sort" data-k="cost" data-dir=""><span>Cost</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></svg></button></div><div id="usageRows"></div></div>
   </div>
   <div class="um-foot"><button class="btn ghost" id="btnUsageMore" style="display:none">Load more</button><button class="btn" id="btnUsageClose">Close</button></div>
+</div></div>
+
+<div class="modal-bg" id="statsModalBg"><div class="modal usage-modal stats-modal" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+  <div class="um-head"><div><h2 id="statsTitle">Statistics</h2><p class="sub" id="statsSub">Measured from your own runs in VoxAI Coder</p></div>
+    <div class="st-head-r"><select id="statsDays" aria-label="How far back"><option value="1">Today</option><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="0">Everything</option></select>
+    <button type="button" class="um-x" id="btnStatsX" aria-label="Close statistics">✕</button></div></div>
+  <div class="st-tabs" role="tablist" id="statsTabs"><button type="button" role="tab" data-t="overview" class="on">Overview</button><button type="button" role="tab" data-t="models">Models</button><button type="button" role="tab" data-t="runs">Runs</button><button type="button" role="tab" data-t="requests">Requests</button><button type="button" role="tab" data-t="compare">Compare</button></div>
+  <div class="um-body st-body" id="statsBody"></div>
 </div></div>
 
 <div class="modal-bg" id="newSessModalBg"><div class="modal ns-modal" style="width:520px">
@@ -5547,7 +5595,11 @@ function paintTeamChip(){
   c.hidden = !v || (!coder && !isExpensiveModel(activeModel()));
   c.classList.toggle('on', !!coder);
   const short = (id) => modelLabel(id).replace(/^(Claude|DeepSeek|Poolside|Meta|OpenAI|Google)\s+/i, '').split(' ').slice(0, 2).join(' ');
-  $('chipTeamVal').textContent = coder ? short(activeModel()) + ' plans \u00b7 ' + short(coder) + ' codes' : 'Team';
+  // The model chip already names the planner: the team chip names only who writes the code,
+  // and says the whole team on hover (both names made the chip wider than the row).
+  $('chipTeamVal').textContent = coder ? short(coder) + ' codes' : 'Team';
+  c.title = coder ? modelLabel(activeModel()) + ' plans and reviews \u00b7 ' + modelLabel(coder) + ' writes the code'
+    : 'Team: this model plans and reviews; a cheaper model writes the code';
 }
 async function setCoder(id){
   const v = actView(); if (!v || !activeId) return;
@@ -10685,7 +10737,7 @@ function isField(t){ return !!(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SE
 /** Something on top that owns Esc and the keys: a dialog, a menu, a question. */
 function overlayOpen(){
   const v = actView();
-  return ['modalBg', 'newSessModalBg', 'usageModalBg'].some((id) => $(id) && $(id).classList.contains('show'))
+  return ['modalBg', 'newSessModalBg', 'usageModalBg', 'statsModalBg'].some((id) => $(id) && $(id).classList.contains('show'))
     || !!document.querySelector('.chip.open') || ($('sessMenu') && $('sessMenu').style.display !== 'none')
     || !!(v && v.perm) || !!(v && v.planOpen) || !!(v && v.pendingAsk) || !!document.querySelector('input.sess-rename');
 }
@@ -11224,5 +11276,6 @@ if (window.voxai && window.voxai.updates) {
 </script>
 <div id="sessMenu" style="display:none;position:fixed;z-index:99;min-width:160px;background:var(--panel2);border:1px solid var(--edge2);border-radius:8px;padding:4px;box-shadow:0 10px 34px rgba(0,0,0,.55)"><button data-act="open">Open</button><button data-act="split">Open side by side</button><button data-act="rename">Rename…</button><button data-act="export">Export JSONL</button><button data-act="delete">Delete</button><button data-act="select">Select</button><button data-act="reveal">Open folder</button></div>
 <div id="projMenu" style="display:none;position:fixed;z-index:99;min-width:200px;background:var(--panel2);border:1px solid var(--edge2);border-radius:8px;padding:4px;box-shadow:0 10px 34px rgba(0,0,0,.55)"><button data-pact="select">Select all sessions here</button><button data-pact="delete">Delete all sessions here…</button></div>
+<script src="stats.js"></script>
 </body>
 </html>

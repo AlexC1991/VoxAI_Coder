@@ -231,6 +231,7 @@ if (IS_APP_PAGE) contextBridge.exposeInMainWorld('voxai', {
   openrouterModels: () => ipcRenderer.invoke('openrouter:models'),
   modelFlex: (id) => ipcRenderer.invoke('models:flex', id),
   modelCostStats: () => ipcRenderer.invoke('models:costStats'),
+  statsSummary: (days) => ipcRenderer.invoke('stats:summary', { days }),
   setModelFlex: (id, on, price) => ipcRenderer.invoke('models:setFlex', { id, on, price }),
   openrouterTestMgmt: (key) => ipcRenderer.invoke('openrouter:testMgmt', { key }),
 

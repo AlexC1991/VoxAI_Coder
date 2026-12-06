@@ -1502,6 +1502,8 @@ app.whenReady().then(() => {
   ipcMain.handle('sessions:search', (_e, query) => store.searchSessions(userData(), query));
   // What a message has cost you on each model, from your own sessions (the model picker).
   ipcMain.handle('models:costStats', () => require('../backend/coststats').modelCosts(store.sessionsDir(userData())));
+  // The Statistics window: per model, the run journal and the latest requests (backend/stats.js).
+  ipcMain.handle('stats:summary', (_e, o) => require('../backend/stats').summary(userData(), { days: Number(o && o.days) || 0 }));
   ipcMain.handle('sessions:create', async (_e, { title, workdir, model }) => {
     const s = getSettings(false);
     // Only a folder that is there. A typo made a session in C:\does\not\exist without a
@@ -1843,6 +1845,7 @@ app.whenReady().then(() => {
     // A message from you while a goal is paused picks it back up ("continue" works).
     if (!goalContinue && sess.goal && sess.goal.status === 'active') { sess.goal.paused = false; sess.goal.pausedReason = ''; sess.goal.idle = 0; }
     let runEnd = 'error', runTools = 0, runCost = 0, runTokens = 0, runParts = null;   // for the goal loop (goalStep) and the run's summary
+    let runToolFails = 0, runEdits = 0;   // for Statistics (backend/stats.js)
 
     napBrowsers();   // this session's browser wakes for the run
     const w = win();
@@ -1946,6 +1949,10 @@ app.whenReady().then(() => {
           }
           if (ev.type === 'desktop_control') armDesktopEsc(runKey, ctl, ev.phase);
           if (ev.type === 'tool_start') runTools++;
+          if (ev.type === 'tool_end') {
+            if (ev.ok === false) runToolFails++;
+            else if (/^(write|patch|edit|multi_patch|apply_patch)$/.test(String(ev.name || ''))) runEdits++;
+          }
           if (ev.type === 'done' || ev.type === 'error' || ev.type === 'cancelled' || ev.type === 'limit_reached' || ev.type === 'budget_reached') { runEnd = ev.type; break; }
         }
       } catch (err) {
@@ -1988,6 +1995,12 @@ app.whenReady().then(() => {
           const log = sess.runLog || (sess.runLog = []);
           log.push(took); if (log.length > 300) log.splice(0, log.length - 300);
           const c3 = allRenderers(); c3 && c3.send('agent:event', { sessionId, runKey, event: { type: 'run_summary', ...took } });
+          // And one line in the Statistics window's record: how the run went, by model.
+          require('../backend/stats').addRun(userData(), {
+            at: new Date(runT0).toISOString(), session: sessionId, project: path.basename(String(sess.workdir || '')),
+            model: took.model, coder: sess.coderModel || '', ms: took.ms, cost: runCost, tokens: runTokens, end: runEnd,
+            tools: runTools, toolFails: runToolFails, edits: runEdits,
+          }).catch(() => {});
         }
         try { await store.saveSession(userData(), sess); } catch { /* disk full? surface next time */ }
         if (sess.goal && sess.goal.status === 'active' && !store.isDeleted(sess)) goalStep(sessionId, runEnd, { tools: runTools, cost: runCost }).catch(() => {});

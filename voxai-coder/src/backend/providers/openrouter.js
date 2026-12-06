@@ -558,6 +558,10 @@ async function consumeSSE(body, onEvent, idleMs) {
   const toolCalls = new Map(); // index → {id, name, arguments}
   let usage = null;
   let finishReason = null;
+  // For Statistics (backend/stats.js): when the first text, thinking or tool call arrived,
+  // and which upstream OpenRouter routed the request to (it names it on every chunk).
+  let firstAt = 0;
+  let servedBy = '';
   let nextImplicitIndex = 0; // fallback when a provider omits tool_calls[].index
   const details = [];        // reasoning_details, merged (mergeReasoningDetails)
 
@@ -614,8 +618,10 @@ async function consumeSSE(body, onEvent, idleMs) {
       // tool-call arguments JSON. Inferring "done" from an empty tool_calls array
       // silently treats that as a clean finish.
       if (choice && choice.finish_reason) finishReason = choice.finish_reason;
+      if (json.provider && !servedBy) servedBy = String(json.provider);
       const delta = choice && choice.delta;
       if (!delta) continue;
+      if (!firstAt && (delta.content || delta.reasoning || delta.reasoning_content || (Array.isArray(delta.tool_calls) && delta.tool_calls.length))) firstAt = Date.now();
       if (typeof delta.content === 'string' && delta.content) {
         content += delta.content;
         emit({ token: delta.content });
@@ -658,7 +664,7 @@ async function consumeSSE(body, onEvent, idleMs) {
     .map((e) => e[1])
     .filter((t) => t.name);
   emit({ done: true });
-  return { content, toolCalls: calls, usage, finishReason, reasoningDetails: details, raw: {} };
+  return { content, toolCalls: calls, usage, finishReason, reasoningDetails: details, raw: {}, firstAt, provider: servedBy };
 }
 
 /**

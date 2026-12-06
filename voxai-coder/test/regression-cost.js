@@ -414,6 +414,56 @@ const textOf = (m) => (typeof m.content === 'string' ? m.content : (m.content ||
     fs.rmSync(D, { recursive: true, force: true });
   }
 
+  {
+    // [P11] Statistics (stats.js): every answered request is recorded with its wait to the first
+    // token, its tries, what the cache served and the provider; runs add up per model.
+    const stats = require(path.join(ROOT, 'src/backend/stats.js'));
+    const UD = fs.mkdtempSync(path.join(os.tmpdir(), 'vox-stats-'));
+    const WD = fs.mkdtempSync(path.join(os.tmpdir(), 'vox-statswd-'));
+    const used = (cached) => ({ usage: { prompt_tokens: 10000, completion_tokens: 40, prompt_tokens_details: { cached_tokens: cached }, cost: 0.01 } });
+    fakeOpenRouter((n) => (n === 1
+      ? [{ provider: 'Google', choices: [{ delta: { tool_calls: [{ index: 0, id: 'g1', function: { name: 'glob', arguments: JSON.stringify({ pattern: '*' }) } }] } }] },
+        { choices: [{ delta: {}, finish_reason: 'tool_calls' }], ...used(0) }]
+      : [{ provider: 'Google', choices: [{ delta: { content: 'done' } }] }, { choices: [{ delta: {}, finish_reason: 'stop' }], ...used(9000) }]));
+    await drain(runAgent({ session: { id: 'p11', workdir: WD, messages: [] }, userText: 'look', apiKey: 'k', model: 'google/x', access: 'full', askPermission: async () => true, maxTurns: 3, userData: UD }));
+    await new Promise((r) => setTimeout(r, 50));   // the appends are queued
+    const lines = fs.readFileSync(path.join(UD, 'stats', 'requests.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    check('each answered request is recorded, with the provider that served it', lines.length === 2 && lines.every((r) => r.model === 'google/x' && r.provider === 'Google'), lines.map((r) => r.provider));
+    check('with its wait to the first token, its tries and its tokens', lines.every((r) => r.firstMs != null && r.firstMs >= 0 && r.tries === 1 && r.input === 10000 && r.output === 40), lines[0]);
+    check('and what the cache served (a reported 0 is kept as 0)', lines[0].cached === 0 && lines[1].cached === 9000, lines.map((r) => r.cached));
+    await stats.addRun(UD, { at: new Date().toISOString(), model: 'google/x', ms: 4000, cost: 0.02, tokens: 20080, end: 'done', tools: 1, toolFails: 0, edits: 0 });
+    await stats.addRun(UD, { at: new Date().toISOString(), model: 'other/y', ms: 9000, cost: 0.05, tokens: 900, end: 'cancelled', tools: 4, toolFails: 1, edits: 2 });
+    const sum = await stats.summary(UD, { days: 30 });
+    const g = sum.models.find((m) => m.model === 'google/x'), o = sum.models.find((m) => m.model === 'other/y');
+    check('the summary has a row per model, with the cache share and its misses', g && g.requests === 2 && Math.abs(g.cacheRate - 0.45) < 1e-9 && g.cacheMisses === 1 && g.runs === 1 && g.done === 1, g);
+    check('a model with runs but no requests still shows, with its ending and tool failures', o && o.runs === 1 && o.cancelled === 1 && Math.abs(o.toolFailRate - 0.25) < 1e-9, o);
+    check('totals and the journal, newest first', sum.totals.requests === 2 && sum.totals.runs === 2 && sum.runs[0].model === 'other/y', sum.totals);
+    check('medians: odd and even counts', stats.median([3, 1, 2]) === 2 && stats.median([4, 1, 3, 2]) === 2.5 && stats.median([]) === null, 'median');
+    fs.rmSync(UD, { recursive: true, force: true }); fs.rmSync(WD, { recursive: true, force: true });
+  }
+
+  {
+    // [P12] The cache warning: a reported 0 with the same tools as last turn warns (something
+    // changed the start of the request); the turn after load_tools changed the tool list does not
+    // (that miss is expected -- it read as a fault on Gemini 4 Carbon).
+    const WD = fs.mkdtempSync(path.join(os.tmpdir(), 'vox-cachewarn-'));
+    const zero = { usage: { prompt_tokens: 12000, completion_tokens: 10, prompt_tokens_details: { cached_tokens: 0 } } };
+    const warned = (ev) => ev.some((e) => e.type === 'warning' && e.code === 'cache-miss');
+    fakeOpenRouter((n) => (n === 1
+      ? [{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'a1', function: { name: 'glob', arguments: JSON.stringify({ pattern: '*' }) } }] } }] }, { choices: [{ delta: {}, finish_reason: 'tool_calls' }], ...zero }]
+      : [{ choices: [{ delta: { content: 'ok' } }] }, { choices: [{ delta: {}, finish_reason: 'stop' }], ...zero }]));
+    const ev1 = await drain(runAgent({ session: { id: 'p12a', workdir: WD, messages: [] }, userText: 'go', apiKey: 'k', model: 'm', access: 'full', askPermission: async () => true, maxTurns: 3 }));
+    check('a reported 0 cached with the same tools as before warns once', warned(ev1), ev1.filter((e) => e.type === 'warning').map((e) => e.code));
+    fakeOpenRouter((n) => (n === 1
+      ? [{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'l1', function: { name: 'load_tools', arguments: JSON.stringify({ names: ['build_state'] }) } }] } }] }, { choices: [{ delta: {}, finish_reason: 'tool_calls' }], ...zero }]
+      : [{ choices: [{ delta: { content: 'ok' } }] }, { choices: [{ delta: {}, finish_reason: 'stop' }], ...zero }]));
+    SENT.length = 0;
+    const ev2 = await drain(runAgent({ session: { id: 'p12b', workdir: WD, messages: [] }, userText: 'go', apiKey: 'k', model: 'm', access: 'full', askPermission: async () => true, maxTurns: 3 }));
+    const names = (b) => (b && b.tools || []).map((t) => t.function.name).join(',');
+    check('the turn after load_tools (a different tool list) does not', SENT.length === 2 && names(SENT[0]) !== names(SENT[1]) && !warned(ev2), [SENT.length, warned(ev2)]);
+    fs.rmSync(WD, { recursive: true, force: true });
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
