@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-kckC5g6Qf0c4gKU58bvbs/9ubqE6hiAGlI1YTm7psgw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-O/7YyqOskvRVxXD+q9uYbJVuZ81qrMcwdUCOWHaGhuQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VoxAI Coder</title>
@@ -158,6 +158,13 @@ html[data-platform="darwin"] .titlebar .window-buttons{display:none}
 /* The session's folder: a link to it in File Explorer. The folder mark and the arrow say it opens. */
 .wh-dir{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:0 8 auto;margin-left:-7px;padding:3px 7px;border:0;border-radius:6px;background:none;color:var(--faint);cursor:pointer;font:inherit}
 .wh-dir svg{flex:none}
+.workhead .sub:has(.sp-tail){display:inline-flex;min-width:0}
+/* A narrow column (the preview or terminal open): the token count and "no git" give way first,
+   so the folder name and the tool buttons keep their room. */
+.workhead{container-type:inline-size}
+@container (max-width:640px){.workhead .st-tok,.workhead .wh-branch.none{display:none}}
+.workhead .sub .sp-head{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.workhead .sub .sp-tail{flex:none}
 .wh-dir .wh-dir-go{opacity:0;transform:translate(-2px,2px);transition:opacity .15s,transform .15s}
 .wh-dir:hover,.wh-dir:focus-visible{background:var(--panel2);color:var(--gold)}
 .wh-dir:hover .sub,.wh-dir:focus-visible .sub{color:var(--ink);text-decoration:underline;text-decoration-color:var(--edge2);text-underline-offset:3px}
@@ -414,7 +421,12 @@ tests"). Scroll the row instead of breaking words:
 /* Inline code reads as part of the sentence: the text's own colour in the code font, on a
    faint tint. It was a dark box with gold text, so every name and value in an answer
    stood out like a warning. */
-.md code{font-family:"Sometype Mono",monospace;font-size:.92em;background:rgba(127,127,127,.14);border:0;border-radius:4px;padding:.05em .35em;color:inherit}
+.md code{font-family:"Sometype Mono",monospace;font-size:.9em;background:rgba(127,127,127,.14);border:0;border-radius:4px;padding:.05em .28em;color:inherit;white-space:nowrap;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+/* A long one may wrap, anywhere, and keeps its look on each line. */
+.md code.long{white-space:normal;overflow-wrap:anywhere}
+/* A file name: click to show it in its folder. */
+.md code.ref-file{cursor:pointer;color:var(--ink)}
+.md code.ref-file:hover{background:color-mix(in srgb,var(--gold) 16%,transparent);color:var(--gold)}
 .md pre{font-family:"Sometype Mono",monospace;font-size:13px;background:var(--deep);border:1px solid var(--edge);border-radius:8px;padding:10px 12px;overflow:auto;color:var(--mut);white-space:pre;line-height:1.6;margin:.5em 0}
 /* The Copy button sits on a frame around the block, which does not scroll: inside the
    pre it slid away with the code on a long line. */
@@ -423,7 +435,7 @@ tests"). Scroll the row instead of breaking words:
 .code-copy{position:absolute;top:6px;right:6px;border:1px solid var(--edge2);background:var(--panel2);color:var(--mut);font:12px Chivo,sans-serif;padding:2px 9px;border-radius:6px;cursor:pointer;opacity:0;transition:opacity .12s}
 .code-wrap:hover .code-copy,.code-copy:focus-visible{opacity:1}
 .code-copy:hover{color:var(--ink);border-color:var(--sub)}
-.md pre code{background:none;border:0;padding:0;color:inherit;font-size:inherit}
+.md pre code{background:none;border:0;padding:0;color:inherit;font-size:inherit;white-space:inherit}
 .md hr{border:0;border-top:1px solid var(--edge2);margin:1em 0}
 .md ul,.md ol{margin:.5em 0;padding-left:1.4em}
 .md li{margin:.2em 0}
@@ -1645,7 +1657,7 @@ html[data-split].pane-on .work .workhead,.pane-mode.pane-on .workhead{box-shadow
 .search:focus-within{box-shadow:inset 0 0 0 1px var(--goldedge)}
 .proj{border-radius:12px}
 .proj-h{height:36px;border-radius:10px}
-.proj-path{font:10.5px "Sometype Mono",monospace;color:var(--faint);padding:0 8px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.proj-path{font:10.5px "Sometype Mono",monospace;color:var(--faint);padding:0 8px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .proj-in .sess{border-radius:8px;min-height:32px;padding:6px 9px}
 .proj-in .sess.active{background:var(--sel);color:var(--ink);box-shadow:inset 2px 0 0 var(--gold)}
 .sess .s-fork{flex:none;color:var(--sub)}
@@ -2412,7 +2424,7 @@ function renderVTE(t){
   t = tidyPaths(t == null ? '' : t);
   try {
     const V = window.VTE;
-    if (V && V.process) return V.process({ content: String(t == null ? '' : t), surface: 'ide', format: 'html' }).text;
+    if (V && V.process) return refineRefs(V.process({ content: String(t == null ? '' : t), surface: 'ide', format: 'html' }).text);
   } catch (e) { /* fall through */ }
   return esc(String(t == null ? '' : t)).replace(/\n/g, '<br>');
 }
@@ -2431,79 +2443,53 @@ function holdRaw(t){
 }
 
 
-// lightweight markdown renderer (safe: HTML is escaped first)
-function inlineMd(t){
-  return t
-    .replace(/\`([^\`\n]+)\`/g,'<code>$1</code>')
-    .replace(/\*\*\*([^*]+)\*\*\*/g,'<strong><em>$1</em></strong>')
-    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
-    .replace(/\*([^*]+)\*/g,'<em>$1</em>')
-    .replace(/~~([^~]+)~~/g,'<s>$1</s>')
-    // Web links only: a javascript: href here would run in the app's own page.
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
+/**
+ * References in an answer, after the text engine has drawn it: a file name in backticks
+ * becomes a reference you can click (it shows the file in its folder), a long command may
+ * wrap, and a bare web address becomes a link ("open http://127.0.0.1:5173/" was plain
+ * text). Works on the engine's HTML as text, so it runs the same in the tests; the engine
+ * has already escaped everything, and code blocks and links are left exactly as they are.
+ */
+function refineRefs(html){
+  const isFile = (c) => /^[\w.@~\/\\-]*[\w-]\.[A-Za-z]\w{0,7}(:\d+)?$/.test(c) && !/^\d/.test(c) && !/^https?:/i.test(c);
+  const link = (url) => '<a href="' + url + '" rel="noopener noreferrer">' + url + '</a>';
+  return String(html).split(/(<pre[\s\S]*?<\/pre>|<a\b[\s\S]*?<\/a>|<code>[^<]*<\/code>|<[^>]*>)/).map((p, k) => {
+    if (!(k % 2)) {
+      return p.replace(/\bhttps?:\/\/[^\s<]+/g, (raw) => {
+        const url = raw.replace(/(&quot;|&#39;|&#x27;|&gt;|[.,;:!?)\]])+$/, '');
+        return link(url) + raw.slice(url.length);
+      });
+    }
+    const c = /^<code>([^<]*)<\/code>$/.exec(p);
+    if (!c) return p;
+    const s = c[1];
+    if (isFile(s)) return '<code class="ref-file" data-path="' + s + '" title="Show in its folder">' + s + '</code>';
+    if (s.length > 40) return '<code class="long">' + s + '</code>';
+    return p;
+  }).join('');
 }
-function renderMarkdown(mdRaw){
-  let src = esc(String(mdRaw == null ? '' : mdRaw));
-  const blocks = src.split(/\n{2,}/).map(function(b){ return b.trim(); }).filter(Boolean);
-  let out = '';
-  for (let bi = 0; bi < blocks.length; bi++) {
-    let b = blocks[bi];
-    if (/^```/.test(b)) {
-      const m = b.match(/^```(\w*)\s*\n?([\s\S]*?)```\s*$/);
-      if (m) { out += '<pre class="code">' + m[2] + '</pre>'; continue; }
+
+// References in an answer. An address on this computer (the agent's dev server) opens in the
+// preview, beside the chat, rather than in your browser; a file name shows the file in its folder.
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (!t || !t.closest) return;
+  const a = t.closest('.md a[href]');
+  if (a) {
+    const url = a.getAttribute('href') || '';
+    if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:\d+)?(\/|$)/i.test(url) && window.VOX_PREVIEW && !splitOn()) {
+      e.preventDefault();
+      window.VOX_PREVIEW.open(url);
     }
-    // ---- table (| a | b | with --- separator) ----
-    if (/\|/.test(b) && /[-]{3,}/.test(b)) {
-      const tb = b.match(/^\|?([\s\S]*?)\|?$/);
-      const lines = b.split(/\n/).filter(function(l){ return l.trim(); });
-      const sepIdx = lines.findIndex(function(l){ return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l); });
-      if (sepIdx > 0) {
-        const cells = function(l){ return l.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(function(c){ return c.trim(); }); };
-        const heads = cells(lines[0]);
-        const align = cells(lines[sepIdx]).map(function(c){ return c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : ''; });
-        let html = '<div class="md-table-wrap"><table class="md-table"><thead><tr>';
-        heads.forEach(function(hd, i){ html += '<th' + (align[i]?(' style="text-align:'+align[i]+'"'):'') + '>' + inlineMd(hd) + '</th>'; });
-        html += '</tr></thead><tbody>';
-        for (let li = sepIdx + 1; li < lines.length; li++) {
-          if (!lines[li].trim()) continue;
-          const rowc = cells(lines[li]);
-          html += '<tr>';
-          rowc.forEach(function(c, i){ html += '<td' + (align[i]?(' style="text-align:'+align[i]+'"'):'') + '>' + inlineMd(c) + '</td>'; });
-          html += '</tr>';
-        }
-        html += '</tbody></table></div>';
-        out += html; continue;
-      }
-    }
-    // ---- blockquote (marker may be HTML-escaped to &gt;) ----
-    if (/^(\>|&gt;)/.test(b)) {
-      const q = b.split(/\n/).map(function(l){ return l.replace(/^\s*(\>|&gt;)\s?/, ''); }).join(' ');
-      out += '<blockquote>' + inlineMd(q) + '</blockquote>'; continue;
-    }
-    const hm = b.match(/^(#{1,6})\s+(.*)$/m);
-    if (hm) {
-      const n = hm[1].length;
-      out += '<h' + Math.min(6, n) + '>' + inlineMd(hm[2]) + '</h' + Math.min(6, n) + '>';
-      const rest = b.slice(hm.index + hm[0].length).trim();
-      if (rest) out += '<p>' + inlineMd(rest.replace(/\n/g,'<br>')) + '</p>';
-      continue;
-    }
-    const markerIdx = b.split(/\n/).reduce(function(acc, line, i){ return line.match(/^\s*([-*]|\d+\.)\s+/) ? (acc < 0 ? i : acc) : acc; }, -1);
-    if (markerIdx >= 0) {
-      const lines = b.split(/\n/);
-      const lead = lines.slice(0, markerIdx).join('\n').trim();
-      const listLines = lines.slice(markerIdx).filter(function(l){ return l.trim(); });
-      let liHtml = '';
-      if (lead) liHtml += '<p>' + inlineMd(lead.replace(/\n/g,'<br>')) + '</p>';
-      const ordered = /^\s*\d+\.\s/.test(listLines[0]);
-      liHtml += (ordered ? '<ol>' : '<ul>') + listLines.map(function(l){ return '<li>' + inlineMd(l.replace(/^\s*[-*]\s+/,'').replace(/^\s*\d+\.\s+/,'')) + '</li>'; }).join('') + (ordered ? '</ol>' : '</ul>');
-      out += liHtml;
-      continue;
-    }
-    out += '<p>' + inlineMd(b.replace(/\n/g,'<br>')) + '</p>';
+    return;
   }
-  return out;
-}
+  const f = t.closest('.md code.ref-file');
+  if (f) {
+    const v = actView();
+    const p = String(f.dataset.path || '').replace(/:\d+$/, '');
+    window.voxai.revealFile(p, v && (v.workdir || v._workdir)).then((r) => { if (!r || !r.ok) toast((r && r.error) || 'Could not find that file.'); }).catch(() => {});
+  }
+});
 
 // ============ per-session view store (concurrent sessions) ============
 // Each session owns its own DOM root + streaming state, so many can run at once.
@@ -5286,7 +5272,7 @@ function go(name){
 }
 $('btnNew').onclick=()=>{ openNewSess(); };
 $('btnOpenFolder').onclick=pickDir; $('btnEmpty').onclick=()=>go('work');
-async function pickDir(){ const d = await window.voxai.openDir(); if(d){ S.workingDir=d; await window.voxai.saveSettings({workingDir:d}); $('sessSub').textContent=d; } }
+async function pickDir(){ const d = await window.voxai.openDir(); if(d){ S.workingDir=d; await window.voxai.saveSettings({workingDir:d}); setSessSub(d); } }
 
 // ---- the three pickers: one menu shell, opened over the chip that owns it ----
 function placeMenu(c){
@@ -6146,7 +6132,7 @@ async function newSession(dir, here){
   activeId = created.id; tellMainSession();
   $('sessTitle').textContent = created.title || 'New session'; $('sessTitle').title = $('sessTitle').textContent;
   if (window.__syncTitlebar) __syncTitlebar(created.title || 'New session');
-  $('sessSub').textContent = created.workdir || S.workingDir;
+  setSessSub(created.workdir || S.workingDir);
   if (v.workdir) { expandedFolders.add(v.workdir); rememberOpenProjects(); }
   refreshSessionList(); paintActive(); go('work'); updateSendState();
   paintCtxBar(); refreshCtx();
@@ -6395,7 +6381,7 @@ async function openSession(id){
   if (prevView && prevView !== v) restoreDraft(v);
   $('sessTitle').textContent = v._title || 'Session'; $('sessTitle').title = $('sessTitle').textContent;
   if (window.__syncTitlebar) __syncTitlebar(v._title || 'Session');
-  $('sessSub').textContent = v._workdir || '';
+  setSessSub(v._workdir || '');
   // Open the project it belongs to, and mark it as the one you are in.
   if (v._workdir || v.workdir) { expandedFolders.add(v._workdir || v.workdir); rememberOpenProjects(); }
   renderSessionList();
@@ -6423,6 +6409,31 @@ async function openSession(id){
   // with this one (restoreDraft), so none crosses into the wrong conversation.
 }
 
+/** A folder as a short line: its drive, then its last two folders. A scratch folder's long id
+ * (F:/Redirect/Temp/claude/s/0989…/scratchpad/x) filled the header and the sidebar. The full
+ * path stays in the tooltip. */
+function shortPath(p){
+  const raw = String(p || '').replace(/[\\/]+$/, '');
+  if (!raw) return '';
+  const sep = raw.includes('\\') ? '\\' : '/';
+  const parts = raw.split(/[\\/]+/).filter(Boolean);
+  if (parts.length <= 3) return raw;
+  const root = /^[A-Za-z]:$/.test(parts[0]) ? parts[0] : (raw.startsWith('/') ? '' : parts[0]);
+  return root + sep + '…' + sep + parts.slice(-2).join(sep);
+}
+/** The folder in the session header: short, with the whole path on hover. */
+function setSessSub(d){
+  const e = $('sessSub'); if (!e) return;
+  e.title = d || '';
+  const sp = shortPath(d);
+  // The folder's own name always shows: when the header is narrow, the front is what gets cut.
+  const cut = sp.search(/[^\\/]+$/);
+  if (!sp || cut <= 0) { e.textContent = sp; return; }
+  e.textContent = '';
+  const head = document.createElement('span'); head.className = 'sp-head'; head.textContent = sp.slice(0, cut);
+  const tail = document.createElement('span'); tail.className = 'sp-tail'; tail.textContent = sp.slice(cut);
+  e.append(head, tail);
+}
 function folderName(workdir){
   if(!workdir) return 'Default';
   const clean = String(workdir).replace(/\\/g,'/').replace(/\/+$/,'');
@@ -6583,7 +6594,7 @@ function renderSessionList(){
     const body = el('div', 'proj-b');
     const inner = el('div', 'proj-in');
     // Where this project lives: its sessions all run in this folder.
-    if (k !== 'Default') { const p = el('div', 'proj-path'); p.textContent = k; p.title = k; inner.appendChild(p); }
+    if (k !== 'Default') { const p = el('div', 'proj-path'); p.textContent = shortPath(k); p.title = k; inner.appendChild(p); }
     const all = q || showAllFolders.has(k);
     list.forEach((s, i) => {
       if (!all && i >= SESS_PER_PROJECT && s.id !== activeId) return;
@@ -8085,7 +8096,7 @@ function paintNewSessProjects(){
     const b = el('button', 'ns-proj', '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="ns-t"><b></b><i></i></span><em></em>');
     b.type = 'button'; b.setAttribute('role', 'listitem');
     b.querySelector('b').textContent = folderName(r.dir);
-    b.querySelector('i').textContent = r.dir;
+    b.querySelector('i').textContent = shortPath(r.dir); b.title = r.dir;
     b.querySelector('em').textContent = r.busy ? r.busy + ' running' : r.n + (r.n === 1 ? ' session' : ' sessions');
     b.title = 'New session in ' + r.dir;
     b.onclick = async () => {
@@ -8864,7 +8875,7 @@ async function deleteSessions(ids, project){
       activeId = null; tellMainSession(); const th = $('thread'); if (th) th.innerHTML = '';
       const tEl = $('sessTitle'); if (tEl) tEl.textContent = 'New session';
       if (window.__syncTitlebar) __syncTitlebar('New session');
-      const sEl = $('sessSub'); if (sEl) sEl.textContent = '';
+      const sEl = $('sessSub'); if (sEl) { sEl.textContent = ''; sEl.title = ''; }
       const cEl = $('sessCost'); if (cEl) cEl.textContent = '';
       // Everything else that showed it: "Working" with a Stop button, its cost and tokens, its plan,
       // its context meter. A session deleted mid-run left them all up. Found in a live test.
@@ -11066,7 +11077,7 @@ function addCodeCopy(root){
   S=await window.voxai.getSettings();
   SESS_PRICE = modelPriceFor(S.openrouterModel);
   paintKeys();
-  $('sessSub').textContent=S.workingDir;
+  setSessSub(S.workingDir);
   // The folder in the header opens in File Explorer: this session's, or the one a new session starts in.
   $('whDir').onclick = () => { window.voxai.sessionsReveal(activeId || null).catch(() => {}); };
   initModelPicker();

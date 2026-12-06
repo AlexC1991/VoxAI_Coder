@@ -256,7 +256,7 @@ console.log('\n[AM] T1 rail; delegation lives on the row that delegated it');
 check('reasoning has no border, fill or radius', /\.think\{display:grid;grid-template-columns:minmax\(0,1fr\);margin:7px 0\}/.test(HTML), 'still a box');
 // The user: a line down the side still read as a boxed-in space. Thinking is its line and text.
 check('inline code in an answer is the text\'s own colour on a faint tint, not a dark box in gold',
-  HTML.includes('.md code{font-family:"Sometype Mono",monospace;font-size:.92em;background:rgba(127,127,127,.14);border:0;border-radius:4px;padding:.05em .35em;color:inherit}'), 'gold box');
+  HTML.includes('.md code{font-family:"Sometype Mono",monospace;font-size:.9em;background:rgba(127,127,127,.14);border:0;border-radius:4px;padding:.05em .28em;color:inherit;white-space:nowrap;'), 'gold box');
 check('no rail beside thinking', HTML.includes('.think-rail{display:none}') && !HTML.includes('.think.sealed .think-rail{'), 'rail');
 check('an answered question is a plain line, no rail', HTML.includes('.uq-done{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:13px;color:var(--sub)}'), 'rail');
 check('what the agent writes stays in the thread; nothing folds it into a step', HTML.includes('    if (said) finalizeRunCard();') && !/foldNarration|SAY_MAX/.test(HTML)
@@ -400,6 +400,36 @@ check('empty batches are dropped', HTML.includes("card.body.querySelector('.tool
 // A raw WebContentsView has no chrome; the frame has to come from geometry.
 check('preview corners are rounded', MAIN.includes('setBorderRadius'), 'square panel');
 // Framing now comes from the panel around it, not from insetting a bare view.
+
+// ---- answers: the text engine, then references made usable ----
+// Answers are drawn by the Vox Text Engine (vendor/vte.browser.js), then refineRefs: a file
+// name becomes a reference you can click, a long command may wrap, a bare web address is a link.
+{
+  const grab = (name) => { const a = HTML.indexOf('function ' + name + '('); let d = 0, k = HTML.indexOf('{', a); for (; k < HTML.length; k++) { if (HTML[k] === '{') d++; else if (HTML[k] === '}' && --d === 0) break; } return HTML.slice(a, k + 1); };
+  const ctx = { window: {}, console };
+  ctx.self = ctx; ctx.globalThis = ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src/renderer/vendor/vte.browser.js'), 'utf8') + '\n' + grab('refineRefs') + '\nthis.draw = (t) => refineRefs((typeof VTEBundle !== "undefined" ? VTEBundle : window.VTE).process({ content: t, surface: "ide", format: "html" }).text);', ctx);
+  const has = (name, src, want, not) => { const h = ctx.draw(src); check('answer: ' + name, want.every((w) => h.includes(w)) && !(not || []).some((w) => h.includes(w)), h); };
+  check('answers go through the engine and then refineRefs', HTML.includes("return refineRefs(V.process({ content: String(t == null ? '' : t), surface: 'ide', format: 'html' }).text);"), 'not wired');
+  check('the old unused markdown renderer is gone', !/function renderMarkdown\(|function inlineMd\(/.test(HTML), 'still there');
+  has('a file name is a clickable reference', 'in `src/gems.js` now', ['<code class="ref-file" data-path="src/gems.js" title="Show in its folder">src/gems.js</code>']);
+  has('a number or version is not a file', '`1.7` and `v0.2.87` and `rand(1.1, 2.0)`', ['<code>1.7</code>', '<code>v0.2.87</code>', '<code>rand(1.1, 2.0)</code>']);
+  has('a long command may wrap', '`node tools/serve.js 5173 --host 127.0.0.1 --open`', ['<code class="long">']);
+  has('a bare web address is a link, without its full stop', 'Open http://127.0.0.1:5173/. Then play.', ['<a href="http://127.0.0.1:5173/" rel="noopener noreferrer">http://127.0.0.1:5173/</a>. Then']);
+  has('an address with a query keeps it whole', 'see http://x.test/?a=1&b=2 here', ['<a href="http://x.test/?a=1&amp;b=2" rel="noopener noreferrer">']);
+  has('a markdown link is left as the engine drew it', '[docs](https://example.com)', ['<a href="https://example.com" rel="noopener noreferrer">docs</a>']);
+  has('an address inside code is not a link', '`curl http://x.test/`', ['<code>curl http://x.test/</code>'], ['<a ']);
+  has('nor inside a code block', '```\nhttp://x.test/ src/a.js\n```', ['http://x.test/ src/a.js</code></pre>'], ['<a ', 'ref-file']);
+  has('a javascript link never becomes a link', '[x](javascript:alert(1))', [], ['<a ']);
+  has('markup in the text stays text', '<img src=x onerror=alert(1)>', ['&lt;img'], ['<img']);
+  // Chips: one line each, and a code block keeps its line breaks.
+  check('a short reference stays on one line', /\.md code\{[^}]*white-space:nowrap/.test(HTML), 'wraps');
+  check('but a code block keeps its line breaks', HTML.includes('.md pre code{background:none;border:0;padding:0;color:inherit;font-size:inherit;white-space:inherit}'), 'nowrap reaches code blocks');
+  check('a local address opens in the preview', /localhost\|127\\\.0\\\.0\\\.1[\s\S]{0,400}VOX_PREVIEW\.open\(url\)/.test(HTML), 'opens outside');
+  check('a file reference shows the file in its folder', /closest\('\.md code\.ref-file'\)[\s\S]{0,300}revealFile/.test(HTML), 'not clickable');
+  check('the agent is told to keep numbers out of backticks', /Backticks are only for/.test(AG2), 'no rule');
+  check('the agent is told to close in labelled lists', /bold label on a line of its/.test(AG2) && /outcome/.test(AG2), 'old closing rule');
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

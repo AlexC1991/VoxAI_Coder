@@ -528,13 +528,21 @@ const SYSTEM = (workdir, access, planMode = false, durable = '', webSearchOn = t
   `output back. Put code only in files, through write, edit or patch -- never in a message. What you write costs ` +
   `several times what you read. ` +
   // Some models closed in clipped fragments ("Fixed nav. Tests pass."), others in a long report
-  // with headings: one shape for all of them.
-  `When you finish, close with one short message in plain, complete sentences, the way you would tell a colleague ` +
-  `what happened: what you built or changed and where (name the main files), how you checked it works (what you ran ` +
-  `or tried, and what happened), then anything not done or worth knowing, and how to see or use it. Usually three to ` +
-  `six sentences; for a big change, one opening sentence and then a few short bullet points is fine. No headings, no ` +
-  `clipped fragments, no raw command lines or logs: say what a command showed ("the tests pass", "the server answers ` +
-  `on port 4173"). A command the user should run themselves goes in a code block.` +
+  // with headings. Asking for "plain sentences" then gave walls of paragraphs that were hard to
+  // scan (seen in live runs): one shape for all of them, an outcome first and short labelled lists.
+  `When you finish, close with one message the user can take in at a glance, written in Markdown. ` +
+  `Start with one or two plain sentences that give the outcome: what you built, changed or found, or the direct answer ` +
+  `to the question. When there is more to say, put it under short sections, each led by a bold label on a line of its ` +
+  `own -- such as **What changed**, **How I checked it**, **Worth knowing**, **How to try it** -- with a few bullet ` +
+  `points of one short sentence each. Name each file in backticks and say what changed in it. Backticks are only for ` +
+  `file names, commands and names from the code (a function, a setting); numbers, values and everything else stay ` +
+  `plain words ("spin went from 1.1-2.0 to 2.3-3.5 rad/s", not each number in backticks), and a sentence's own ` +
+  `brackets and commas stay outside them. Give a web address as the plain address, so it can be clicked. Use a numbered list for ` +
+  `steps the user should follow, a table to compare options or results, and a code block for a command the user should ` +
+  `run. Keep any paragraph to two or three sentences, leave a blank line between paragraphs, lists and sections, and ` +
+  `leave out a section that would have nothing in it. A simple question needs no sections: just answer it in a sentence ` +
+  `or two. No # headings, no clipped fragments, no raw logs or pasted tool output: say what a command showed ("the tests ` +
+  `pass", "the server answers on port 4173"). Keep it short -- about fifteen lines at most unless the user asked for detail.` +
   (durable ? `\n\n${durable}` : ``);
 
 /**

@@ -1172,8 +1172,11 @@ async function drain(gen) {
       const H = read('src/renderer/index.html');
       check('a queued message is drawn as text', H.includes("const t = el('span', 'q-text', esc(raw.slice(0, 64)") && H.includes("el('span', 'q-steer', '\\u21b3 ' + esc(String(item.steer)"), 'as HTML');
       check('model names from outside are drawn as text', H.includes("const m = el('span', 'm'); m.textContent = r.model || '';") && !H.includes("el('span','m', r.model"), 'as HTML');
-      const inl = new vm.Script('(' + /function inlineMd\(t\)\{[\s\S]*?\n\}/.exec(H)[0] + ')').runInNewContext({});
-      check('a markdown link is only ever a web link', inl('[x](javascript:alert(1))').indexOf('<a') < 0 && inl('[x](https://a.test/p)') === '<a href="https://a.test/p" target="_blank" rel="noopener">x</a>', inl('[x](javascript:alert(1))'));
+      // Answers are drawn by the text engine; the old inline renderer it replaced is gone.
+      const vctx = { window: {}, console }; vctx.self = vctx; vctx.globalThis = vctx;
+      vm.runInNewContext(read('src/renderer/vendor/vte.browser.js') + '\nthis.inl = (t) => (typeof VTEBundle !== "undefined" ? VTEBundle : window.VTE).process({ content: t, surface: "ide", format: "html" }).text;', vctx);
+      const inl = vctx.inl;
+      check('a markdown link is only ever a web link', inl('[x](javascript:alert(1))').indexOf('<a') < 0 && inl('[x](https://a.test/p)').includes('<a href="https://a.test/p" rel="noopener noreferrer">x</a>'), inl('[x](javascript:alert(1))'));
     }
     // The session menu: Export wrote out the OPEN session, not the one right-clicked,
     // and said so nowhere visible; Delete erased the file for good.
