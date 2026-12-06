@@ -2,12 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-izdWUETzeqZNtuDAdZ1uAbkQ/RexXy95wT8O9ra0DPg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-1sdGujeyFRejw7tbuf7NdDTZRRJOV5zksx/bEDCgh/U='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VoxAI Coder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chivo:wght@400;700;900&family=Sometype+Mono:wght@400;500;700&display=swap">
+<!-- xterm's own rules: without them its hidden input showed as a box at the panel's top left and its
+     measuring row as a line of repeated characters, over the shell. -->
+<link rel="stylesheet" href="vendor/xterm.css">
 <style>
 :root{
   --deep:#08080a; --bg:#0e0e10; --panel:#121215; --panel2:#17171b; --sel:#1f1f24;
@@ -466,7 +469,7 @@ tests"). Scroll the row instead of breaking words:
 .pp-body.live .pp-empty{display:none}
 .cmpbtn{width:26px;height:26px;flex:none;border:0;border-radius:6px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--dim)}.cmpbtn:hover,.cmpbtn.active{background:var(--sel);color:var(--ink)}.vdiv{width:1px;height:16px;background:var(--edge)}.cmpbtn.rec{color:var(--del);border-color:var(--del);animation:pulse 1s infinite}
 .usage-summary{display:flex;gap:10px;flex-wrap:wrap}.us-box{flex:1;min-width:110px;border:1px solid var(--edge2);border-radius:8px;padding:10px 12px;background:var(--panel2)}.us-k{font-size:11px;letter-spacing:.14em;color:var(--faint);font-weight:700}.us-v{font-size:19px;font-family:"Sometype Mono",monospace;color:var(--gold);margin-top:4px}.ug-row{display:flex;align-items:center;gap:10px;border:1px solid var(--edge);border-radius:8px;padding:8px 11px;margin-bottom:7px;background:var(--panel)}.ug-row .m{font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ug-row .tk{font-family:"Sometype Mono",monospace;font-size:12px;color:var(--dim);white-space:nowrap}.ug-row .cost{margin-left:auto;font-family:"Sometype Mono",monospace;font-size:13px;color:var(--add);white-space:nowrap}.ug-row .t{font-family:"Sometype Mono",monospace;font-size:11.5px;color:var(--faint);white-space:nowrap}.usage-hint{font-size:12.5px;color:var(--faint);line-height:1.6}
-.md table{border-collapse:collapse;width:100%;margin:.6em 0;font-size:13.5px}.md table th,.md table td{border:1px solid var(--edge2);padding:6px 9px;text-align:left;vertical-align:top}.md table thead th{background:var(--panel2);color:var(--gold);font-weight:700;font-family:"Sometype Mono",monospace;font-size:12px;letter-spacing:.05em}.md table tbody tr:nth-child(even){background:var(--panel)}.md blockquote{margin:.6em 0;padding:2px 0 2px 13px;border-left:3px solid var(--goldedge);color:var(--mut);font-style:italic}
+.md table{border-collapse:collapse;width:max-content;margin:.6em 0;font-size:13.5px;display:block;overflow-x:auto;max-width:100%}.md table th,.md table td{border:1px solid var(--edge2);padding:6px 9px;text-align:left;vertical-align:top}.md table thead th{background:var(--panel2);color:var(--gold);font-weight:700;font-family:"Sometype Mono",monospace;font-size:12px;letter-spacing:.05em}.md table tbody tr:nth-child(even){background:var(--panel)}.md blockquote{margin:.6em 0;padding:2px 0 2px 13px;border-left:3px solid var(--goldedge);color:var(--mut);font-style:italic}
 .toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top, 0px) + 92px);transform:translateX(-50%);z-index:120;display:flex;align-items:center;gap:12px;max-width:min(560px,calc(100vw - 32px));background:var(--panel2);border:1px solid var(--edge2);border-radius:9px;padding:9px 12px 9px 15px;box-shadow:0 10px 34px rgba(0,0,0,.45);font-size:13px;color:var(--ink)}
 .toast[hidden]{display:none}
 .toast-t{line-height:1.45;overflow-wrap:anywhere}
@@ -544,6 +547,11 @@ tests"). Scroll the row instead of breaking words:
 .term-panel.dragging{transition:none}
 .term-holder{flex:1;min-height:0;padding:4px 2px 4px 6px}
 .term-holder .xterm{height:100%}
+/* Your shell and the agent's command each have a box (terminal-panel.js); one shows at a time. */
+.term-box{height:100%}
+.term-box[hidden]{display:none}
+/* In a side-by-side pane the panel's 300px floor left the chat a sliver ("Ask" one letter a line). */
+.pane-mode .term-panel.open{min-width:min(300px,50%)}
 .term-note{flex:none;padding:6px 10px;font-size:11.5px;color:var(--dim);border-top:1px solid var(--edge)}
 .term-note b{color:var(--mut);font-weight:600}
 .term-cwd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:42%;direction:rtl;text-align:left}
@@ -1578,6 +1586,11 @@ html[data-split] .main{display:grid;grid-template-columns:auto minmax(0,1fr) min
 html[data-split] .side{grid-row:1 / 3;grid-column:1}
 html[data-split] .work{grid-column:2;grid-row:1 / 3;min-height:0}
 html[data-split="4"] .work{grid-row:1}
+/* The terminal has no cell of its own in the grid: it fell into the empty one under the session
+   list. It opens over the right of this page's own column instead, like a drawer. */
+html[data-split] .term-panel{grid-column:2;grid-row:1 / 3;justify-self:end;align-self:stretch;z-index:3;box-shadow:-8px 0 18px rgba(0,0,0,.35)}
+html[data-split="4"] .term-panel{grid-row:1}
+html[data-split] .term-panel.open{width:min(60%,560px);min-width:min(300px,60%)}
 #splitSlots{display:contents}
 .split-slot{position:relative;min-width:0;min-height:0;background:var(--bg);display:flex;align-items:center;justify-content:center;border:0 solid var(--edge2)}
 .split-wait{font:12px "Sometype Mono",monospace;color:var(--faint)}
@@ -1619,6 +1632,111 @@ html[data-split].pane-on .work .workhead,.pane-mode.pane-on .workhead{box-shadow
 /* In the list: open in a pane. */
 .sess.in-pane{box-shadow:inset 2px 0 0 var(--edge2)}
 .sess.in-pane .s-t::after{content:"side by side";margin-left:8px;font:10.5px "Sometype Mono",monospace;color:var(--faint)}
+
+/* ==== facelift (A + C): the refined look, with the calm, rounded message box ====
+   One layer, last in the sheet, so it overrides the rules above without moving any element:
+   every id the code and the tests rely on is unchanged. Colours stay tokens, so the themes
+   and the accent picker still apply. */
+/* sidebar */
+.side{width:272px;padding:12px 10px 8px;gap:6px}
+.newsess{border-radius:10px;padding:9px 12px;gap:9px}
+.newsess svg,.search svg{flex:none}
+.search{border-radius:10px;padding:7px 10px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--edge)}
+.search:focus-within{box-shadow:inset 0 0 0 1px var(--goldedge)}
+.proj{border-radius:12px}
+.proj-h{height:36px;border-radius:10px}
+.proj-path{font:10.5px "Sometype Mono",monospace;color:var(--faint);padding:0 8px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.proj-in .sess{border-radius:8px;min-height:32px;padding:6px 9px}
+.proj-in .sess.active{background:var(--sel);color:var(--ink);box-shadow:inset 2px 0 0 var(--gold)}
+.sess .s-fork{flex:none;color:var(--sub)}
+.sess.active .s-fork{color:var(--gold)}
+.side-foot{border-radius:0}
+/* header: one quiet row, its tools grouped in a pill */
+.workhead{height:50px;gap:10px}
+.wh-tools{display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--edge);flex:none}
+.wh-tools .pp-toggle{width:32px;height:28px;margin:0;border-radius:999px}
+.wh-tools .pp-toggle:hover{background:var(--sel);color:var(--ink)}
+.wh-tools .pp-toggle.on,.wh-tools .pp-toggle.active,.wh-tools .pp-toggle[aria-pressed="true"]{background:var(--sel);color:var(--gold)}
+.workhead .workstats{padding:5px 12px}
+.workhead .wh-branch{border-radius:999px;padding:3px 10px}
+/* the message box: rounded, raised, round buttons */
+.box{border-radius:22px;background:var(--panel2);border-color:var(--edge2);box-shadow:0 10px 30px -14px rgba(0,0,0,.6)}
+.box:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 6%,transparent),0 10px 30px -14px rgba(0,0,0,.6)}
+.box #prompt{padding:15px 20px 6px;font-size:15px}
+.composer-row{gap:6px;padding:4px 10px 10px 12px}
+.cmpbtn{width:32px;height:32px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--edge2);color:var(--mut)}
+.cmpbtn:hover,.cmpbtn.active{background:var(--sel);color:var(--ink)}
+.composer-row .vdiv{display:none}
+.chip,.plan-sw{border-radius:999px;padding:6px 11px;box-shadow:inset 0 0 0 1px var(--edge)}
+.chip:hover,.chip.open,.plan-sw:hover{background:var(--sel)}
+.plan-sw[aria-checked="true"]{box-shadow:inset 0 0 0 1px var(--goldedge);background:color-mix(in srgb,var(--gold) 8%,transparent)}
+/* the model's name is what you read here: it keeps its room, Plan's label gives way first */
+#chipModel{min-width:104px}
+@container (max-width:600px){ .composer-row .plan-sw{font-size:0;gap:0} .composer-row{gap:4px} }
+.send{width:36px;height:36px;border-radius:50%}
+.send.stop{border-radius:50%}
+.shelf{padding:9px 16px 8px 18px}
+.composer-keys{padding:0 18px}
+.qdock,.qrows{border-top-left-radius:22px;border-top-right-radius:22px}
+.jump-latest{height:30px}
+/* side panels: the same rounded buttons */
+.pp-head .pp-btn,.pp-head .term-btn{border-radius:8px}
+.pp-urlmono{border-radius:999px}
+/* a question or an approval takes the box's place: the same rounded shell, gold-edged */
+.box.asking{border-color:color-mix(in srgb,var(--gold) 55%,var(--edge2));box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 7%,transparent),0 12px 34px -14px rgba(0,0,0,.7)}
+.ask{gap:12px;padding:16px 20px 14px}
+.ask-h b{font-size:15px}
+.ask-what{background:var(--deep);border-radius:10px;padding:11px 14px;font-size:13px;color:var(--ink)}
+.ask .b,.qdock .b{height:36px;padding:0 16px;border-radius:999px;display:inline-flex;align-items:center}
+.ask .b.lnk,.qdock .b.lnk{padding:0 12px}
+.qdock{padding:4px 4px 0}
+.qa-opt{border-radius:12px;padding:8px 10px}
+.qa-other{border-radius:12px}
+.user-q{border-radius:16px}
+.user-q .uq-card{border-radius:12px}
+/* forks: under the session they came from, with a banner and a "forked here" line in the thread */
+.proj-in .sess.is-fork{margin-left:calc(var(--fork-depth,1) * 14px);width:calc(100% - var(--fork-depth,1) * 14px)}
+.fork-banner{display:flex;align-items:center;gap:12px;padding:11px 14px;margin-bottom:14px;border-radius:14px;background:var(--panel);border:1px solid var(--edge);color:var(--mut);font-size:13px;line-height:1.45}
+.fork-banner svg{flex:none;color:var(--gold)}
+.fork-banner .fb-t{flex:1;min-width:0}
+.fb-go{flex:none;border:0;background:none;color:var(--gold);font:600 13px Chivo,sans-serif;cursor:pointer;padding:4px 8px;border-radius:8px}
+.fb-go:hover{background:color-mix(in srgb,var(--gold) 10%,transparent)}
+.fork-mark{display:flex;align-items:center;gap:10px;margin:6px 0 14px;font:11px "Sometype Mono",monospace;color:var(--gold)}
+.fork-mark::before,.fork-mark::after{content:"";flex:1;height:1px;background:var(--goldedge)}
+/* terminal: a tab for your shell and one for the agent's command while it runs */
+.term-tabs{display:flex;gap:2px;min-width:0}
+.term-tabs[hidden]{display:none}
+.pp-head:has(.term-tabs:not([hidden])) .pp-title{display:none}
+.term-tab{display:flex;align-items:center;gap:6px;height:28px;max-width:220px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--mut);font:12.5px Chivo,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.term-tab:hover:not(:disabled){background:var(--sel);color:var(--ink)}
+.term-tab:disabled{opacity:.5;cursor:default}
+.term-tab.on{background:color-mix(in srgb,var(--add) 12%,var(--panel));color:var(--ink)}
+.term-tab i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--add);animation:pulse 1.6s infinite}
+.term-btn.stop{width:auto;padding:0 11px;height:26px;border-radius:999px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--del) 55%,transparent);color:var(--del);font:12px Chivo,sans-serif}
+.term-btn.stop:hover{background:color-mix(in srgb,var(--del) 14%,transparent);color:var(--del)}
+/* preview: a badge while the agent is driving the page */
+.pp-using{flex:none;display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--gold);color:var(--on-gold);font:700 11.5px Chivo,sans-serif;white-space:nowrap}
+.pp-using[hidden]{display:none}
+.pp-tab{border-radius:10px 10px 0 0}
+/* the Changes screen: rounded rows and pill buttons */
+.filelist{padding:8px 6px}
+.rv-file{border-radius:8px;padding:6px 8px}
+.hunk{border-radius:12px}
+.rv-ship .btn,#screen-diff .workhead .btn{border-radius:999px;padding:6px 14px;font-size:13px}
+.rv-commit textarea{border-radius:12px}
+.rv-cmt{border-radius:12px}
+/* New session: your projects first, then any folder */
+.ns-modal{border-radius:18px}
+.ns-projects{display:flex;flex-direction:column;gap:2px;margin:12px 0 6px;padding:4px;border-radius:14px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--edge)}
+.ns-projects[hidden]{display:none}
+.ns-proj{display:flex;align-items:center;gap:11px;width:100%;min-height:46px;padding:6px 12px;border:0;border-radius:10px;background:transparent;color:var(--mut);cursor:pointer;text-align:left;font:inherit}
+.ns-proj:hover,.ns-proj:focus-visible{background:var(--sel);color:var(--ink);outline:0}
+.ns-proj svg{flex:none;color:var(--gold)}
+.ns-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ns-t b{font:600 13.5px Chivo,sans-serif;color:var(--ink)}
+.ns-t i{font:normal 11px "Sometype Mono",monospace;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.ns-proj em{flex:none;font:normal 11.5px "Sometype Mono",monospace;color:var(--sub)}
+#newSessModalBg .btn{border-radius:999px;padding:6px 14px}
 </style>
 <script src="appearance.js"></script>
 </head>
@@ -1653,8 +1771,8 @@ html[data-split].pane-on .work .workhead,.pane-mode.pane-on .workhead{box-shadow
          outlived them, holding only a Settings link; Settings is the gear above. -->
   <div class="main">
     <div class="side">
-      <button class="newsess" id="btnNew">✎ New session <kbd id="newKbd">Ctrl N</kbd></button>
-      <div class="search">⌕ <input id="q" placeholder="Search sessions"><button class="sel-btn" id="btnSelect" type="button" title="Select sessions to delete several at once (Ctrl+click and Shift+click work too)">Select</button></div>
+      <button class="newsess" id="btnNew"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/></svg>New session <kbd id="newKbd">Ctrl N</kbd></button>
+      <div class="search"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Search sessions"><button class="sel-btn" id="btnSelect" type="button" title="Select sessions to delete several at once (Ctrl+click and Shift+click work too)">Select</button></div>
       <div class="sesslist" id="sessions"></div>
       <div class="sel-bar" id="selBar" hidden><span class="sel-count" id="selCount"></span><button type="button" id="selAll" title="Select every session in the list">All</button><button type="button" class="danger" id="selDelete" title="Move the selected sessions to the Recycle Bin (Delete)">Delete</button><button type="button" id="selCancel" title="Clear the selection (Esc)">Cancel</button></div>
       <div class="upd-pill" id="updPill" hidden><span class="upd-dot"></span><button type="button" class="upd-txt" id="updTxt"></button><button type="button" class="upd-x" id="updX" aria-label="Hide this until later" title="Hide this until later">✕</button><span class="upd-track" hidden><i></i></span></div>
@@ -1666,8 +1784,8 @@ html[data-split].pane-on .work .workhead,.pane-mode.pane-on .workhead{box-shadow
       </button>
     </div>
     <div class="work" id="screen-work">
-      <div class="workhead"><span class="dot run" id="runDot" style="display:none"></span><h1 class="sr-only" id="sessTitle">New session</h1><button type="button" class="wh-dir" id="whDir" title="Open this folder in File Explorer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="sub" id="sessSub"></span><svg class="wh-dir-go" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></button><span class="wh-branch" id="cbBranch" hidden></span><span class="wh-share" id="shareBadge" hidden></span><span class="wh-sp"></span><span class="workstats" id="statPill" tabindex="0" hidden><span class="stat st-cost"><b id="sessStatCost"></b></span><span class="stat st-tok"><b id="sessStatTok"></b> tokens</span><span class="stat-card" role="tooltip"><span class="stat"><i>Price per 1M</i><b id="sessStatRate"></b></span><span class="stat" id="sessStatCacheWrap" style="display:none"><i>Served from cache</i><b id="sessStatCache"></b></span><span class="stat" id="sessStatBudgetWrap" style="display:none"><i>This run</i><b id="sessStatBudget"></b></span></span></span><button class="pp-toggle ic" id="btnCompact" title="Summarise older turns now"></button><button class="pp-toggle ic rv-open" id="btnReview" title="Review changes: diff, comments, commit, push, pull request" aria-label="Review changes">±</button><button class="pp-toggle ic" id="ppToggle" title="Toggle preview panel"></button>
-<button class="pp-toggle ic" id="termToggle" title="Toggle terminal" aria-label="Toggle terminal">&gt;_</button><button type="button" class="pane-x" id="btnPaneClose" title="Close this pane (the session keeps going)" aria-label="Close this pane"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button></div>
+      <div class="workhead"><span class="dot run" id="runDot" style="display:none"></span><h1 class="sr-only" id="sessTitle">New session</h1><button type="button" class="wh-dir" id="whDir" title="Open this folder in File Explorer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="sub" id="sessSub"></span><svg class="wh-dir-go" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></button><span class="wh-branch" id="cbBranch" hidden></span><span class="wh-share" id="shareBadge" hidden></span><span class="wh-sp"></span><span class="workstats" id="statPill" tabindex="0" hidden><span class="stat st-cost"><b id="sessStatCost"></b></span><span class="stat st-tok"><b id="sessStatTok"></b> tokens</span><span class="stat-card" role="tooltip"><span class="stat"><i>Price per 1M</i><b id="sessStatRate"></b></span><span class="stat" id="sessStatCacheWrap" style="display:none"><i>Served from cache</i><b id="sessStatCache"></b></span><span class="stat" id="sessStatBudgetWrap" style="display:none"><i>This run</i><b id="sessStatBudget"></b></span></span></span><span class="wh-tools" role="group" aria-label="Session tools"><button class="pp-toggle ic" id="btnCompact" title="Summarise older turns now"></button><button class="pp-toggle ic rv-open" id="btnReview" title="Review changes: diff, comments, commit, push, pull request" aria-label="Review changes">±</button><button class="pp-toggle ic" id="ppToggle" title="Toggle preview panel"></button>
+<button class="pp-toggle ic" id="termToggle" title="Toggle terminal" aria-label="Toggle terminal">&gt;_</button></span><button type="button" class="pane-x" id="btnPaneClose" title="Close this pane (the session keeps going)" aria-label="Close this pane"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button></div>
       <div class="scroll"><div id="thread" style="width:100%;max-width:760px;display:flex;flex-direction:column;padding-bottom:20px">
         <div class="msg" style="color:var(--dim)">Open a folder, pick an OpenRouter model in ⚙ Settings, and ask for code. The agent runs on your own <b style="color:var(--gold)">vox</b> backend — file edits, shell, tests — billed to your OpenRouter key.</div>
       </div></div>
@@ -1756,6 +1874,7 @@ html[data-split].pane-on .work .workhead,.pane-mode.pane-on .workhead{box-shadow
     <div class="term-panel" id="termPanel" style="display:none">
       <div class="pp-head">
         <span class="pp-title">Terminal</span>
+        <span class="term-tabs" id="termTabs" role="tablist" aria-label="Terminals" hidden></span>
         <span class="pp-host term-cwd" id="termCwd" title=""></span>
         <span class="pp-tools">
           <button class="term-btn" id="termNew" title="New shell">+</button>
@@ -1775,6 +1894,7 @@ html[data-split].pane-on .work .workhead,.pane-mode.pane-on .workhead{box-shadow
   <div class="pp-head">
     <span class="pp-title">Preview</span>
     <span class="pp-host" id="ppHost">—</span>
+    <span class="pp-using" id="ppUsing" hidden><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3l14 8-6 2-2 6z"/></svg>Vox is using this page</span>
     <span class="pp-tools">
       <button class="pp-btn ic" id="ppBack" title="Back"></button>
       <button class="pp-btn ic" id="ppFwd" title="Forward"></button>
@@ -1832,10 +1952,11 @@ html[data-split].pane-on .work .workhead,.pane-mode.pane-on .workhead{box-shadow
   <div class="um-foot"><button class="btn ghost" id="btnUsageMore" style="display:none">Load more</button><button class="btn" id="btnUsageClose">Close</button></div>
 </div></div>
 
-<div class="modal-bg" id="newSessModalBg"><div class="modal" style="width:480px">
+<div class="modal-bg" id="newSessModalBg"><div class="modal ns-modal" style="width:520px">
   <h2>New session</h2>
   <p class="sub">Pick the project folder this session will operate in. The agent reads, writes and runs commands inside it.</p>
-  <div class="field"><label>PROJECT DIRECTORY</label><div class="row"><input id="newSessDir" placeholder="C:\path\to\project" autocomplete="off"><button class="btn" id="newSessBrowse">Browse…</button></div>
+  <div class="ns-projects" id="newSessProjects" role="list" aria-label="Your projects"></div>
+  <div class="field"><label>OR ANOTHER FOLDER</label><div class="row"><input id="newSessDir" placeholder="C:\path\to\project" autocomplete="off"><button class="btn" id="newSessBrowse">Browse…</button></div>
     <div class="hint" id="newSessHint"></div></div>
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn ghost" id="newSessCancel">Cancel</button><button class="btn" id="newSessOk">Start session</button></div>
 </div></div>
@@ -2695,7 +2816,7 @@ function imageProblem(){
 function toolActivity(name, args){
   const a = args || {};
   const base = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || '';
-  if (name === 'shell') { const c = String(a.command || '').replace(/\s+/g, ' ').trim(); return c ? 'Running ' + (c.length > 48 ? c.slice(0, 47) + '\u2026' : c) : 'Running a command'; }
+  if (isCmd(name)) { const c = String(a.command || '').replace(/\s+/g, ' ').trim(); return (c ? 'Running ' + (c.length > 48 ? c.slice(0, 47) + '\u2026' : c) : 'Running a command') + (name === 'terminal_run' ? ' in the terminal' : ''); }
   if (name === 'read') return a.path ? 'Reading ' + base(a.path) : 'Reading files';
   if (name === 'write' || name === 'edit' || name === 'patch') return a.path ? 'Editing ' + base(a.path) : 'Editing files';
   if (name === 'grep' || name === 'glob' || name === 'search' || name === 'rag' || name === 'doc_rag') return 'Searching the project';
@@ -2838,6 +2959,13 @@ const ppBridge = () => (window.voxai && window.voxai.preview) || null;
 // history stayed empty and anything reading ppHistory[ppIdx] got undefined -- which
 // is why "open externally" silently did nothing.
 let ppLiveUrl = '';
+/** The badge on the preview while the agent drives its page; it lingers a moment between steps. */
+let ppUsingTimer = 0;
+function ppUsing(on){
+  const b = document.getElementById('ppUsing'); if (!b) return;
+  clearTimeout(ppUsingTimer);
+  if (on) b.hidden = false; else ppUsingTimer = setTimeout(() => { b.hidden = true; }, 2500);
+}
 
 /** Paint the address bar + host label for a URL. */
 function ppSetUrl(url){
@@ -3212,11 +3340,25 @@ $('ppExternal').onclick = () => {
 };
 $('ppReload').onclick = () => { const b = ppBridge(); if (b) { try { b.reload(); } catch {} } ppPaint(); };
 
+/** The header's "This run" figure, for the session on screen (hidden when it has none). */
+function paintRunSpend(v){
+  const bar = $('sessStatBudgetWrap'), val = $('sessStatBudget');
+  if (!bar || !val) return;
+  const r = v && v.runSpend;
+  if (!r) { bar.style.display = 'none'; return; }
+  bar.style.display = '';
+  const pct = r.budget > 0 ? Math.min(100, Math.round(100 * r.spent / r.budget)) : 0;
+  val.textContent = '$' + Number(r.spent).toFixed(3);
+  val.style.color = pct >= 90 ? 'var(--del)' : (pct >= 60 ? 'var(--gold)' : 'var(--add)');
+  bar.title = '$' + Number(r.spent).toFixed(4) + ' of $' + Number(r.budget).toFixed(2)
+    + ' run limit (' + pct + '%)' + (r.unknown ? ' — provider is not reporting cost, cap NOT enforced' : (r.estimated ? ' — estimated from catalogue price' : ''));
+}
 function paintActive(){
   const th = $('thread'); th.innerHTML = '';
   const v = activeId ? viewStore.get(activeId) : null;
   if (v) th.appendChild(v.root);
   try { refreshChips(); } catch {}   // the model chip follows the session you switch to
+  paintRunSpend(v);
   const busy = !!(v && v.busy);
   $('runDot').style.display = busy ? 'block' : 'none';
   // A session opens at its newest message, following from there.
@@ -3240,6 +3382,7 @@ let THREAD_JUMPING = false;  // the smooth "Jump to latest" is under way
 function threadScroller(){ return document.querySelector('#screen-work .scroll'); }
 function threadAtBottom(sc){ return sc.scrollHeight - sc.scrollTop - sc.clientHeight < 32; }
 function followThread(force){
+  if (T && T !== actView()) return;   // drawing a session out of sight
   const sc = threadScroller(); if (!sc) return;
   if (force) { THREAD_STICK = true; THREAD_UNSEEN = false; }
   if (THREAD_STICK) {
@@ -3448,7 +3591,13 @@ function settledUpTo(text){
  * once, fading in, when it is finished; only the one being written is redrawn, with the caret at
  * its end. The final draw (finalizeStream) is the same text whole, so nothing jumps.
  */
+/** Drawn as v, which may not be the session on screen: the typing timer runs with T unset, so
+ * paths were tidied against the visible session's folder and its thread followed. */
 function paintTyped(v){
+  const prevT = T; T = v;
+  try { paintTypedIn(v); } finally { T = prevT; }
+}
+function paintTypedIn(v){
   const box = v.curStream;
   if(!box) return;
   const text = holdRaw(v.shown);
@@ -3520,6 +3669,7 @@ function kindName(name, args){
   if (name==='glob') return 'TREE';
   if (name==='grep') return 'GREP';
   if (name==='shell') return /Windows/i.test(navigator.userAgent) ? 'CMD' : 'SHELL';  // it runs cmd.exe on Windows, /bin/sh elsewhere
+  if (name==='terminal_run') return 'TERM';
   if (name==='todo') return 'TODO';
   if (name==='ask_user' || name==='ask_confirm') return 'ASK';
   if (name==='memory') return 'MEMORY';
@@ -3553,7 +3703,7 @@ function cmdFor(name, args){
     const items = Array.isArray(args.items) ? args.items : (Array.isArray(args.todos) ? args.todos : null);
     return items ? 'plan \u00b7 ' + items.length + (items.length === 1 ? ' item' : ' items') : String(args.action || 'plan');
   }
-  if (name==='shell') return args.command || '';
+  if (isCmd(name)) return args.command || '';
   if (name==='patch') return args.path || 'patch';
   if (name==='memory') return String(args.action || '') + (args.query ? ' ' + args.query : (Array.isArray(args.facts) && args.facts.length ? ' (' + args.facts.length + ')' : ''));
   if (name==='rag') return (args.path || '') + (args.query ? ' :: ' + args.query : '');
@@ -3869,7 +4019,7 @@ function rowLook(name, args, done){
     case 'read': return pick('file', 'Read', 'Reading');
     case 'write': return pick('add', 'Wrote', 'Writing');
     case 'edit': case 'patch': return pick('edit', 'Edited', 'Editing');
-    case 'shell': return pick('term', 'Ran', 'Running');
+    case 'shell': case 'terminal_run': return pick('term', 'Ran', 'Running');
     case 'node_repl': return pick('term', 'Ran JavaScript', 'Running JavaScript');
     case 'grep': case 'search': case 'rag': case 'doc_rag': return pick('search', 'Searched', 'Searching');
     case 'agents': return pick('people', 'Checked sub-agents', 'Checking sub-agents');
@@ -3949,7 +4099,7 @@ function rowChipText(name, args){
   const base = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || String(p || '');
   if ((name === 'read' || name === 'write' || name === 'edit' || name === 'patch') && a.path) return { text: base(a.path), title: String(a.path) };
   // A command's main step, not the whole chain; the full command is on hover and in its detail.
-  if (name === 'shell') { const c = shellLook(a.command).target; return c ? { text: c, title: String(a.command) } : null; }
+  if (isCmd(name)) { const c = shellLook(a.command).target; return c ? { text: c, title: (name === 'terminal_run' ? 'In the terminal: ' : '') + String(a.command) } : null; }
   if (name === 'todo') return null;
   if (name === 'build_state') return a.task ? { text: String(a.task), title: String(a.task) } : null;
   // The verb carries the action; the chip is the worktree's name, or nothing.
@@ -4021,13 +4171,17 @@ function jsonStr(s, key){
   try { return JSON.parse('"' + raw + '"'); } catch { return raw; }
 }
 /** A shell result's parts: {command, exit, stdout, stderr}, or the raw text. */
+/** A command the model ran: shell, or terminal_run (in the terminal panel), which reads the same. */
+function isCmd(name){ return name === 'shell' || name === 'terminal_run'; }
 function shellParts(res){
   const s = String(res || '');
   try {
     const o = JSON.parse(s);
+    // terminal_run says exitCode, error, timedOut and cancelled where shell says exit and stderr.
     if (o && typeof o === 'object') return {
-      exit: Number(o.exit) || 0, stdout: String(o.stdout || o.output || ''), stderr: String(o.stderr || ''),
-      background: !!o.background, running: !!o.running, pid: o.pid || null, note: String(o.note || ''),
+      exit: Number(o.exit != null ? o.exit : o.exitCode) || 0, stdout: String(o.stdout || o.output || ''), stderr: String(o.stderr || o.error || ''),
+      background: !!o.background, running: !!o.running, pid: o.pid || null,
+      note: String(o.note || '') || (o.timedOut ? 'It ran out of time and was stopped.' : o.cancelled ? 'It was stopped.' : ''),
       left: Array.isArray(o.stillRunning) ? o.stillRunning : [],
     };
   } catch {}
@@ -4213,7 +4367,7 @@ function rowTone(rec){
   if (rec.stopped || rec.planHeld) return '';
   if (rec.denied) return 'warn';
   if (rec.ok === false) return 'bad';
-  if (rec.name === 'shell') {
+  if (isCmd(rec.name)) {
     const o = shellParts(rec.result);
     if (o.background) return o.running ? 'good' : 'bad';
     const tv = testVerdict(o.stdout + '\n' + o.stderr + '\n' + (o.raw || ''));
@@ -4573,7 +4727,7 @@ function rowMeta(rec){
     return { html: '<span class="tr-a">+' + c.add + '</span><span class="tr-d">\u2212' + c.del + '</span>' };
   }
   if (rec.ok === null) return { html: rec.subs && rec.subs.size ? subMeta(rec) : '' };
-  if (rec.name === 'shell') {
+  if (isCmd(rec.name)) {
     const o = shellParts(rec.result);
     // Something left running says so on the row: it is still using a port, a file.
     if (o.background && o.running) return { html: 'running in background' };
@@ -4684,7 +4838,7 @@ function paintRow(g){
   const tone = items.length === 1 ? rowTone(first) : (fail ? 'bad' : '');
   if (running) top.appendChild(el('span', 'tr-spin'));
   else { const ib = el('span', 'tr-icb' + (tone ? ' is-' + tone : '')); ib.appendChild(trIcon(look.icon)); top.appendChild(ib); }
-  const sh = items.length === 1 && g.name === 'shell' ? shellLook((first.args || {}).command) : null;
+  const sh = items.length === 1 && isCmd(g.name) ? shellLook((first.args || {}).command) : null;
   const verb = el('span', 'tr-verb');
   // A command left running in the background was started, whatever it runs.
   const bg = sh && first.ok && shellParts(first.result).background;
@@ -4794,7 +4948,7 @@ function fillDetail(box, rec){
   }
   if (rec.ok === false) {
     const why = res.replace(/^\s*DENIED_OR_ERROR:\s*/, '') || 'failed';
-    const laid = rec.name === 'shell' && a.command ? layoutCommand(shHeredocs(a.command).rest) : '';
+    const laid = isCmd(rec.name) && a.command ? layoutCommand(shHeredocs(a.command).rest) : '';
     boxes(laid && { label: 'Command', text: laid, lang: 'sh' }, { label: rec.denied ? 'Not run' : 'Failed', kind: 'output', text: why, bad: !rec.denied });
     return;
   }
@@ -4827,7 +4981,7 @@ function fillDetail(box, rec){
     if (total > shown) box.appendChild(el('div', 'tr-note', (total - shown) + ' more lines'));
     return;
   }
-  if (rec.name === 'shell') {
+  if (isCmd(rec.name)) {
     // The script it wrote, the command one step per line, then what it printed and its errors apart.
     const o = shellParts(res), L = shellLook(a.command);
     const laid = layoutCommand(L.rest);
@@ -4898,7 +5052,7 @@ function setToolResult(rec, ok, resultText){
   const stoppedByUser = !ok && /stopped by the user/.test(txt);
   rec.stopped = stoppedByUser;
   rec.denied = denied || planHeld || stoppedByUser;
-  if (rec.name === 'shell' && ok) { const o = shellParts(txt); rec.bad = !!o.exit; }
+  if (isCmd(rec.name) && ok) { const o = shellParts(txt); rec.bad = !!o.exit; }
   // The row repaints, closed: the detail is there to open, not opened for you.
   const g = rec.group;
   if (g) { paintRow(g); if (g.open) fillRowCard(g); }
@@ -4916,7 +5070,7 @@ function setToolResult(rec, ok, resultText){
   if (ok && changedPath) (st.files || (st.files = new Set())).add(String(changedPath).replace(/\\/g, '/').replace(/^\.\//, ''));
   // The latest test run is the verdict: 12 failed, then 19 passed, reads "19 passed".
   // Only a command's output: a sub-agent's report that mentions "3 passed" ran nothing.
-  const tv = rec.name === 'shell' && ok ? testVerdict(txt) : null;
+  const tv = isCmd(rec.name) && ok ? testVerdict(txt) : null;
   if (tv) {
     st.verdict = tv.passed !== null ? tv.passed + ' passed' : '';
     st.failed = tv.failed;
@@ -5755,12 +5909,13 @@ function initModelPicker(){
 }
 async function ensureSession(){
   if (activeId && viewStore.get(activeId)) return activeId;
-  return newSession();
+  // Here: you typed in this page's box, so the session is this page's, whichever pane was active.
+  return newSession(undefined, true);
 }
-async function newSession(dir){
+async function newSession(dir, here){
   if (PANE) return;
   // Side by side with another pane active, the new session opens there (see openFromList).
-  const at = paneTarget();
+  const at = here ? -1 : paneTarget();
   if (at >= 0) {
     const pdir = dir || paneDir(SPLIT.active) || (S && S.workingDir) || '';
     const made = await window.voxai.sessionsCreate({ title: 'New session', workdir: pdir, model: S.openrouterModel });
@@ -5826,9 +5981,29 @@ async function openFromList(id){
   const r = await window.voxai.split.swap(at, id);
   if (!r || !r.ok) toast('Could not open it there: ' + ((r && r.error) || 'unknown') + '.');
 }
+let OPEN_SEQ = 0;
+const FORK_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7M12 12v5"/></svg>';
+/** On top of a forked session: what it is a copy of, and a way back to the original. */
+function forkBanner(srcId){
+  const src = SESS_ITEMS.find((x) => x.id === srcId);
+  const b = el('div', 'fork-banner', FORK_ICON + '<span class="fb-t"></span>');
+  b.querySelector('.fb-t').textContent = src ? 'A copy of “' + (src.title || 'Session') + '”. The original is unchanged.' : 'A copy of another session. The original is unchanged or was deleted.';
+  if (src) {
+    const go = el('button', 'fb-go', 'Open original');
+    go.type = 'button';
+    go.onclick = () => openFromList(srcId);
+    b.appendChild(go);
+  }
+  return b;
+}
+/** Where a fork's copied history ends. */
+function forkMark(){ return el('div', 'fork-mark', '<span>forked here</span>'); }
 async function openSession(id){
   if (!PANE && SPLIT.panes.includes(id)) { window.voxai.split.focus(id); return; }
   if (PANE && id !== PANE) { toast('Open it from the session list in the main pane.'); return; }
+  // Only the last one clicked opens: a session read slowly from disk finished after a quicker
+  // one clicked later and took the screen from it.
+  const seq = ++OPEN_SEQ;
   setTimeout(function(){ try { refreshCtx(); paintCtxBar(); } catch {} }, 30);
   let v = viewStore.get(id);
   let full = null;
@@ -5837,14 +6012,24 @@ async function openSession(id){
   // newest steps and none of its history. It is read from the file instead; an approval
   // that is waiting comes along.
   let keepPerm = null;
-  if (v && !v.opened) { keepPerm = v.perm ? { perm: v.perm, permQueue: v.permQueue || [] } : null; viewStore.delete(id); v = null; }
+  // The messages you queued, a stop you asked for, the goal and loop come along too: the redraw
+  // when a run ends came through here and dropped them, queued messages and all.
+  let keepState = null;
+  if (v && !v.opened) {
+    keepPerm = v.perm ? { perm: v.perm, permQueue: v.permQueue || [] } : null;
+    keepState = { queue: v.queue || [], stopRequested: !!v.stopRequested, goal: v.goal, loop: v.loop, steerIdx: v.steerIdx, steerItem: v.steerItem, draft: v.draft, draftAttach: v.draftAttach };
+    viewStore.delete(id); v = null;
+  }
   if (!v) {
     v = viewOf(id);
+    if (keepState) Object.assign(v, keepState);
     full = await window.voxai.sessionsOpen(id);
+    if (seq !== OPEN_SEQ) return;
     // Redrawn from the saved session while a run is still going: the step under way is not saved
     // yet, so it would be missing for good. Drawn again from the whole save when the run ends.
     window.voxai.agentLive(id).then((l) => { if (l && (l.runKeys || []).length) v.redrawAtEnd = true; }).catch(() => {});
     v.root.innerHTML = '';
+    if (full.forkOf) v.root.appendChild(forkBanner(full.forkOf));
     v._title = full.title; v._workdir = full.workdir;
     v.workdir = full.workdir;   // the context bar needs the real path, not just the label
     v.model = full.model || '';  // what a run in THIS session will actually use
@@ -5861,6 +6046,7 @@ async function openSession(id){
       v.cacheWriteTokens = full.stats.cacheWriteTokens || 0;
     }
     const prevT = T; T = v;
+    try {
     // Tool results by call id, so each replayed tool row gets its own result.
     // Each call's result is among the tool messages right after its assistant message.
     // Matched by id across the whole session, a model that numbers calls call_0, call_1
@@ -5888,6 +6074,8 @@ async function openSession(id){
       if (took) { finalizeRunCard(); v.root.appendChild(tookLine(took)); }
     };
     for (let mi = 0; mi < full.messages.length; mi++) {
+      // A fork: the copied part ends here, and what was said in the fork follows.
+      if (full.forkOf && mi > 0 && mi === full.forkAt) { finalizeRunCard(); v.root.appendChild(forkMark()); }
       const m = full.messages[mi];
       const before = prevMsg; prevMsg = m;
       if (m.role === 'user') {
@@ -5981,12 +6169,13 @@ async function openSession(id){
     const lastMsg = full.messages[full.messages.length - 1];
     finalizeRunCard();
     endOfRun(full.messages.length, lastMsg);
+    if (full.forkOf && full.forkAt > 0 && full.forkAt >= full.messages.length) v.root.appendChild(forkMark());
     v.ctxFill = full.context || null;
     v.todos = Array.isArray(full.todos) ? full.todos : [];
     v.planKey = v.todos.map((t) => t && t.text).join('\n');
     v.opened = true;
     if (keepPerm) { v.perm = keepPerm.perm; v.permQueue = keepPerm.permQueue; }
-    T = prevT;
+    } finally { T = prevT; }
   }
   // ---- self-heal on open (stuck-state fix) ----
   // Re-opening a session means the user chose to look at it: any stale busy/run-key
@@ -5998,6 +6187,7 @@ async function openSession(id){
   // the session looked idle -- one project at a time was all that seemed to work.
   let liveNow = null;
   try { liveNow = await window.voxai.agentLive(id); } catch { /* treat as not running */ }
+  if (seq !== OPEN_SEQ) return;
   if (!(liveNow && liveNow.runKeys && liveNow.runKeys.length)) {
     v.busy = false;
     v.runKeys = new Set();
@@ -6123,6 +6313,17 @@ function sessWaiting(s){
   if (v && (v.pendingAsk || v.perm)) return true;
   return !(v && v.opened) && !!s.waiting;
 }
+/** A project's sessions with each fork right under the session it came from (forks of forks too). */
+function nestForks(list){
+  const ids = new Set(list.map((s) => s.id));
+  const kids = new Map();
+  list.forEach((s) => { if (s.forkOf && ids.has(s.forkOf) && s.forkOf !== s.id) { if (!kids.has(s.forkOf)) kids.set(s.forkOf, []); kids.get(s.forkOf).push(s); } });
+  const out = []; const seen = new Set();
+  const put = (s, depth) => { if (seen.has(s.id)) return; seen.add(s.id); out.push(Object.assign({}, s, { _depth: depth })); (kids.get(s.id) || []).forEach((c) => put(c, Math.min(depth + 1, 2))); };
+  list.forEach((s) => { if (!(s.forkOf && ids.has(s.forkOf))) put(s, 0); });
+  list.forEach((s) => put(s, 0));   // a loop of forks, should one ever happen
+  return out;
+}
 function renderSessionList(){
   const items = SESS_ITEMS;
   const box = $('sessions'); box.innerHTML = '';
@@ -6141,7 +6342,7 @@ function renderSessionList(){
   if (!foldersSeeded) { foldersSeeded = true; expandedFolders.add(keys[0]); rememberOpenProjects(); }
   const activeWd = (SESS_ITEMS.find((s) => s.id === activeId) || {}).workdir;
   keys.forEach((k) => {
-    const list = groups[k];
+    const list = nestForks(groups[k]);
     const open = q ? true : expandedFolders.has(k);
     const g = el('section', 'proj' + (open ? ' open' : '') + ((activeWd || 'Default') === k && activeId ? ' current' : ''));
     const busyHere = list.some((s) => viewStore.get(s.id) && viewStore.get(s.id).busy);
@@ -6190,6 +6391,8 @@ function renderSessionList(){
 
     const body = el('div', 'proj-b');
     const inner = el('div', 'proj-in');
+    // Where this project lives: its sessions all run in this folder.
+    if (k !== 'Default') { const p = el('div', 'proj-path'); p.textContent = k; p.title = k; inner.appendChild(p); }
     const all = q || showAllFolders.has(k);
     list.forEach((s, i) => {
       if (!all && i >= SESS_PER_PROJECT && s.id !== activeId) return;
@@ -6203,6 +6406,7 @@ function renderSessionList(){
       // sends its dragend nowhere -- the document never heard it, so the side panes stayed hidden.
       b.ondragend = () => { document.dispatchEvent(new Event('dragend')); };
       if (SPLIT.panes.includes(s.id)) b.classList.add('in-pane');
+      if (s._depth) { b.classList.add('is-fork'); b.style.setProperty('--fork-depth', s._depth); }
       const busy = !!(viewStore.get(s.id) && viewStore.get(s.id).busy);
       const waiting = sessWaiting(s);
       // A dot only while it is working. Every idle session used to carry the same gold
@@ -6211,7 +6415,10 @@ function renderSessionList(){
       b.innerHTML = (SELECTING() ? '<span class="sel-box" aria-hidden="true">✓</span>' : '') + (waiting ? '<span class="dot wait"></span>' : busy ? '<span class="dot busy"></span>' : '') + '<span class="s-t"></span><time></time>';
       if (SELECTING()) { b.classList.toggle('picked', SEL.has(s.id)); b.setAttribute('aria-pressed', String(SEL.has(s.id))); }
       if (waiting) b.classList.add('waiting');
-      b.querySelector('.s-t').textContent = s.title || 'Session';
+      // A fork says so with a mark, not a "Fork: " prefix eating the title's room.
+      const fork = /^Fork: /.test(s.title || '');
+      b.querySelector('.s-t').textContent = fork ? s.title.slice(6) : (s.title || 'Session');
+      if (fork) b.querySelector('.s-t').insertAdjacentHTML('beforebegin', '<svg class="s-fork" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-label="Fork"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7M12 12v5"/></svg>');
       b.querySelector('time').textContent = waiting ? 'needs you' : relTime(s.updatedAt);
       // Found by what was said in it: show where.
       if (q && CONTENT_Q === q && CONTENT_HITS.has(s.id)) {
@@ -6257,7 +6464,7 @@ $('q').addEventListener('input', () => {
     renderSessionList();
   }, 250);
 });
-$('q').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.target.value = ''; renderSessionList(); } });
+$('q').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.target.value = ''; renderSessionList(); } });
 
 // ---- agent events: route to the owning session view (any may be active) ----
 /** A view redrawn mid-run (see openSession): once the run's last events are in, draw it from the whole save. */
@@ -6271,7 +6478,11 @@ function redrawWhenSettled(v, sid){
     else if (PANE && sid === PANE) location.reload();
   }, 800);
 }
-function onAgentEvt({ sessionId: sid, runKey, event }){
+/** T is set for each event; a throw partway left it on that session for everything after. */
+function onAgentEvt(msg){
+  try { onAgentEvtIn(msg); } finally { T = null; }
+}
+function onAgentEvtIn({ sessionId: sid, runKey, event }){
   if (typeof DELETED_SIDS !== 'undefined' && DELETED_SIDS.has(sid)) return;   // deleted: its stopped run's last words
   const v = viewOf(sid);        // register session even if we haven't opened it yet
   if (v.redrawAtEnd && ['done', 'error', 'cancelled', 'limit_reached', 'budget_reached', 'run_summary'].includes(event.type)) redrawWhenSettled(v, sid);
@@ -6355,10 +6566,19 @@ function onAgentEvt({ sessionId: sid, runKey, event }){
     if (said) finalizeRunCard();
     const rec = addToolRow(event.name, event.args || {});
     v.latestTool = rec || null;
+    if (/^browser_/.test(event.name || '') && sid === activeId) ppUsing(true);
     // Its workers report here, even after it returns (a background fan-out).
     if (rec && (event.name === 'spawn_agent' || event.name === 'spawn_parallel')) v._subHost = rec;
   } else if (event.type === 'tool_end') {
+    if (/^browser_/.test(event.name || '') && sid === activeId) ppUsing(false);
     if (v.latestTool) { setToolResult(v.latestTool, !!event.ok, event.result); v.latestTool = null; }
+    else if (!event.ok && event.name) {
+      // Refused before it started (bad arguments, a tool that does not exist, the repeat guard):
+      // no tool_start came, so nothing showed and the model's mistake was invisible.
+      finalizeStream(); clearStatus();
+      const rec = addToolRow(event.name, {}, true);
+      if (rec) setToolResult(rec, false, event.result);
+    }
     if (event.mutated && event.mutated.path) {
       noteTouched(sid, event.mutated.path);
       // Keep the strip current while the run works, without a git call per edit.
@@ -6550,16 +6770,10 @@ function onAgentEvt({ sessionId: sid, runKey, event }){
     });
     const rr = RR(); if (rr) { rr.appendChild(line); followThread(); }
   } else if (event.type === 'budget') {
-    // live spend readout against the cap
-    const bar = $('sessStatBudgetWrap'), val = $('sessStatBudget');
-    if (bar && val) {
-      bar.style.display = '';
-      const pct = event.budget > 0 ? Math.min(100, Math.round(100 * event.spent / event.budget)) : 0;
-      val.textContent = '$' + Number(event.spent).toFixed(3);
-      val.style.color = pct >= 90 ? 'var(--del)' : (pct >= 60 ? 'var(--gold)' : 'var(--add)');
-      bar.title = '$' + Number(event.spent).toFixed(4) + ' of $' + Number(event.budget).toFixed(2)
-        + ' run limit (' + pct + '%)' + (event.unknown ? ' — provider is not reporting cost, cap NOT enforced' : (event.estimated ? ' — estimated from catalogue price' : ''));
-    }
+    // live spend readout against the cap: kept with the session, shown only for the one on screen.
+    // It was written straight into the header, so a run going on elsewhere showed in this one.
+    v.runSpend = { spent: event.spent, budget: event.budget, unknown: !!event.unknown, estimated: !!event.estimated };
+    if (v === actView()) paintRunSpend(v);
   } else if (event.type === 'budget_reached') {
     clearTimeout(v.statusTimer);
     finalizeStream(); finalizeRunCard();
@@ -6705,7 +6919,8 @@ function splitWhyNot(sid){
  * menus ("New session" cut in half by the preview). While one is open they step aside, and a
  * snapshot of each stands in their place under the dialog's dimming.
  */
-const OVERLAY_OPEN = '.modal-bg.show, .share-bg, .chip.open';
+// #sessMenu.open: the session list's right-click menu went under the side panes near their edge.
+const OVERLAY_OPEN = '.modal-bg.show, .share-bg, .chip.open, #sessMenu.open';
 let overlayOn = false, overlayBusy = false, overlayTick = 0;
 async function syncOverlay(){
   if (PANE || overlayBusy || !window.voxai.split || !window.voxai.split.overlay) return;
@@ -7020,12 +7235,18 @@ $('askDetail').onclick = () => { const v = actView(); if (v && v.perm) { v.perm.
 // Enter allows only once the request has been on screen a moment and you have stopped
 // typing -- an Enter meant to send a message must not approve a command.
 const ASK_SETTLE_MS = 700, ASK_AFTER_TYPING_MS = 1500;
+/** Keys meant for another field: the preview's address bar, search, a comment, the terminal.
+ * While a request waited they all went to the message draft, and Enter in them allowed it. */
+function typingElsewhere(t){
+  return !!(t && ((isField(t) && t.id !== 'prompt') || (t.closest && t.closest('#termPanel'))));
+}
 document.addEventListener('keydown', (e) => {
   const v = actView();
   const p = v && v.perm;
   if (!p || $('askBox').hidden) return;
   if (document.querySelector('.modal-bg.show')) return;
   if (e.target && e.target.closest && e.target.closest('#askBox button')) return;   // Tab to a button, then Enter: deliberate
+  if (typingElsewhere(e.target)) return;
   const now = Date.now();
   if (e.key === 'Escape') { e.preventDefault(); answerAsk(false, false); return; }
   if (e.key === 'Enter' && !e.shiftKey) {
@@ -7043,7 +7264,7 @@ document.addEventListener('keydown', (e) => {
 // Pasted or IME text arrives as input, not keys.
 document.addEventListener('paste', (e) => {
   const v = actView(), p = v && v.perm;
-  if (!p || $('askBox').hidden) return;
+  if (!p || $('askBox').hidden || typingElsewhere(e.target)) return;
   const t = (e.clipboardData && e.clipboardData.getData('text')) || '';
   if (!t) return;
   e.preventDefault(); $('prompt').value += t; p.typedAt = Date.now(); paintAskDraft();
@@ -7645,9 +7866,42 @@ function openNewSess(){
   // Side by side, the folder of the pane it will open in.
   if (inp) { inp.value = (paneTarget() >= 0 && paneDir(SPLIT.active)) || (S && S.workingDir) || ''; setTimeout(()=>inp.focus(), 0); }
   const hn = $('newSessHint'); if (hn) hn.textContent = '';
+  // Opened with the current folder filled in: the list shows every project, not just that one.
+  const keep = inp ? inp.value : ''; if (inp) inp.value = ''; paintNewSessProjects(); if (inp) inp.value = keep;
   $('newSessModalBg').classList.add('show');
 }
 function closeNewSess(){ $('newSessModalBg').classList.remove('show'); }
+/** The projects you have sessions in, newest first: one click starts a session in that folder. */
+function paintNewSessProjects(){
+  const box = $('newSessProjects'); if (!box) return;
+  const want = (($('newSessDir') || {}).value || '').trim().toLowerCase();
+  const by = new Map();
+  SESS_ITEMS.forEach((s) => {
+    if (!s.workdir) return;
+    const r = by.get(s.workdir) || { dir: s.workdir, n: 0, at: 0, busy: 0 };
+    r.n++; r.at = Math.max(r.at, new Date(s.updatedAt || 0).getTime() || 0);
+    if (viewStore.get(s.id) && viewStore.get(s.id).busy) r.busy++;
+    by.set(s.workdir, r);
+  });
+  let rows = [...by.values()].sort((a, b) => b.at - a.at);
+  // Typing a path filters the list; a whole path that is one of them keeps just that one.
+  if (want) rows = rows.filter((r) => r.dir.toLowerCase().includes(want) || folderName(r.dir).toLowerCase().includes(want));
+  box.innerHTML = '';
+  box.hidden = !rows.length;
+  rows.slice(0, 6).forEach((r) => {
+    const b = el('button', 'ns-proj', '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="ns-t"><b></b><i></i></span><em></em>');
+    b.type = 'button'; b.setAttribute('role', 'listitem');
+    b.querySelector('b').textContent = folderName(r.dir);
+    b.querySelector('i').textContent = r.dir;
+    b.querySelector('em').textContent = r.busy ? r.busy + ' running' : r.n + (r.n === 1 ? ' session' : ' sessions');
+    b.title = 'New session in ' + r.dir;
+    b.onclick = async () => {
+      try { await newSession(r.dir); closeNewSess(); }
+      catch(e){ const hn = $('newSessHint'); if (hn) hn.textContent = String(e && e.message || e); }
+    };
+    box.appendChild(b);
+  });
+}
 $('newSessBrowse').onclick = async () => {
   try { const d = await window.voxai.openDir(); if (d) $('newSessDir').value = d; }
   catch(e){ const hn = $('newSessHint'); if (hn) hn.textContent = 'Could not browse: ' + (e&&e.message||e); }
@@ -7668,6 +7922,7 @@ document.addEventListener('keydown', (e) => {
   if ($('usageModalBg').classList.contains('show')) { e.preventDefault(); e.stopImmediatePropagation(); closeUsage(); return; }
   if ($('newSessModalBg').classList.contains('show')) { e.preventDefault(); closeNewSess(); }
 }, true);
+$('newSessDir').addEventListener('input', paintNewSessProjects);
 $('newSessDir').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('newSessOk').click(); } });
 $('newSessModalBg').addEventListener('click', (e) => { if (e.target.id === 'newSessModalBg') closeNewSess(); });
 $('btnFolder') && ($('btnFolder').onclick = () => openNewSess());
@@ -8212,7 +8467,7 @@ async function refreshDiff(){
   const v = actView(); const wd = viewDir(v); if (!v || !wd) return;
   try {
     const d = await window.voxai.workspaceDiff(wd);
-    if (d && d.ok) { v.diff = d; paintDiffList(d); }
+    if (d && d.ok) { v.diff = d; if (v === actView()) paintDiffList(d); }
   } catch { /* not fatal */ }
 }
 
@@ -8332,8 +8587,9 @@ function showSessMenu(e, s){
   m.style.left = Math.min(e.clientX, window.innerWidth - 180) + 'px';
   m.style.top = Math.min(e.clientY, window.innerHeight - 160) + 'px';
   m.style.display = 'block';
+  m.classList.add('open');   // a class, so the overlay watch (class changes only) sees it
 }
-function hideSessMenu(){ const m = $('sessMenu'); if (m) m.style.display = 'none'; }
+function hideSessMenu(){ const m = $('sessMenu'); if (m) { m.style.display = 'none'; m.classList.remove('open'); } }
 async function handleSessMenuAct(act){
   if (!act || !menuTarget) return;
   const s = menuTarget; menuTarget = null; hideSessMenu();
@@ -8715,7 +8971,7 @@ function rvCommentBox(row, file, ln){
     rvPaintShip();
   };
   add.onclick = save; no.onclick = () => cbox.remove();
-  ta.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } if (e.key === 'Escape') cbox.remove(); };
+  ta.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } if (e.key === 'Escape') { e.preventDefault(); cbox.remove(); } };
   cbox.appendChild(ta); cbox.appendChild(add); cbox.appendChild(no);
   row.after(cbox);
   ta.focus();
@@ -9143,7 +9399,7 @@ async function send(){
   if (!v) {
     if (!$('prompt').value.trim()) return;
     const staged = PENDING_ATTACH.slice();
-    try { await newSession(); }
+    try { await newSession(undefined, true); }   // this page's box: its session, not the active pane's
     catch (e) { toast(String((e && e.message) || e) + ' Pick a folder with New session.'); return; }
     if (staged.length) { PENDING_ATTACH = staged; renderAttachTray(); }
     v = actView();
@@ -9261,6 +9517,14 @@ async function doSend(v, text, parts){
       .replace(/^(Error:\s*)+/, '');
     // Nothing was sent, so the message is not drawn as sent: it goes back in the box.
     try { if (bubble) bubble.remove(); } catch {}
+    // The session already has a run (main allows one per session): this message waits its turn
+    // at the front of the queue, and the session stays busy -- marking it idle here would have
+    // let the queue send it on top of the run that is going.
+    if (/^This session is already running/.test(reason) && cur) {
+      cur.queue.unshift({ text, parts });
+      renderQueue(cur); updateSendState(); paintShelf();
+      return;
+    }
     // Refused because the project was never shared: ask now; agreeing means Send works next time.
     const cm = /^DATA_SHARE_CONSENT: (\S+)/.exec(reason);
     if (cm) setTimeout(() => { confirmShare(cm[1]).then((ok) => { if (ok) toast('This project can use it now. Send again.'); }); }, 0);
@@ -10246,7 +10510,8 @@ const SHORTCUTS = [
   { keys: ['Enter'], label: 'Send the message', note: true },
   { keys: ['Shift', 'Enter'], label: 'New line in the message', note: true },
   { keys: ['Esc'], label: 'Stop the answer that is running', test: (e) => e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey,
-    run: () => { const v = actView(); if (!v || !v.busy || overlayOpen()) return false; stopCurrent(); toast('Stopped.'); return true; } },
+    // Not from another field: Esc to clear the search box (or a comment, or in the terminal) stopped the run.
+    run: (e) => { const v = actView(); if (!v || !v.busy || overlayOpen() || (e && typingElsewhere(e.target))) return false; stopCurrent(); toast('Stopped.'); return true; } },
   { keys: ['Mod', 'V'], label: 'Paste text, images or files into the message, from anywhere in the window', note: true },
   { keys: ['↑'], label: 'In an empty message box: bring back your last message', note: true },
   { keys: ['Mod', 'N'], label: 'New session', note: true },
@@ -10620,7 +10885,11 @@ function addCodeCopy(root){
   try {
     const L = S.splitLayout, have = (sid) => !!sid && SESS_ITEMS.some((s) => s.id === sid);
     if (L && have(L.main)) await openSession(L.main);
-    if (L && Array.isArray(L.panes) && window.voxai.split) for (const sid of L.panes.slice(0, 3)) if (have(sid) && sid !== activeId) await window.voxai.split.add(sid);
+    // Only into an empty window: after the page reloads, the panes it had are still open in main,
+    // and adding the saved ones on top ran into "already open" and the pane limit.
+    const now = window.voxai.split ? await window.voxai.split.state().catch(() => null) : null;
+    const open = (now && Array.isArray(now.panes)) ? now.panes : [];
+    if (L && Array.isArray(L.panes) && window.voxai.split && !open.length) for (const sid of L.panes.slice(0, 3)) if (have(sid) && sid !== activeId) await window.voxai.split.add(sid);
   } catch { /* start plain */ }
   try {
     const ids = await window.voxai.agentLiveSessions();

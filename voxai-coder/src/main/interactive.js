@@ -57,8 +57,15 @@ const active = new Map();
 function noteChunk(id, chunk) {
     const r = active.get(id);
     if (!r) return;
-    r.output += chunk;
+    r.stream.push(String(chunk));
     if (SENSITIVE.test(chunk)) r.asked = true;
+}
+
+/** The panel changed size while the command ran: its later output is drawn for the new size. */
+function noteResize(id, cols, rows) {
+    const r = active.get(id);
+    if (!r) return;
+    r.stream.push({ cols: Math.max(20, Number(cols) || 80), rows: Math.max(5, Number(rows) || 24) });
 }
 
 /** The command finished: hand its exit code to whoever is waiting. */
@@ -96,7 +103,7 @@ async function runInteractive(command, opts = {}) {
 
     let finish;
     const done = new Promise((r) => { finish = r; });
-    const state = { id: '', output: '', asked: false, userTyped: false, timedOut: false, cancelled: false, finished: false, exitCode: null };
+    const state = { id: '', stream: [], size: { cols: 100, rows: 24 }, asked: false, userTyped: false, timedOut: false, cancelled: false, finished: false, exitCode: null };
 
     // ---- 1. ask the panel to come forward and show what is about to run ----
     let waitTimer = null;
@@ -105,7 +112,7 @@ async function runInteractive(command, opts = {}) {
         const onReady = (_e, m) => {
             if (!m || m.requestId !== rid) return;
             clearTimeout(waitTimer);
-            resolve({ ok: true });
+            resolve({ ok: true, cols: Number(m.cols) || 0, rows: Number(m.rows) || 0 });
         };
         waitTimer = setTimeout(() => resolve({
             ok: false,
@@ -120,17 +127,22 @@ async function runInteractive(command, opts = {}) {
     try { send('term:prepare', { requestId, command, cwd }); }
     catch { return { ok: false, error: 'the app window could not be reached' }; }
 
-    const ready = await Promise.race([readyFor(requestId), noPanel]);
+    // A panel that answers the probe is there: wait for its real reply, which comes once it has
+    // opened and measured itself. (Racing the two started the command before the panel was open.)
+    const ready = await Promise.race([readyFor(requestId), noPanel.then((p) => (p.ok ? new Promise(() => {}) : p))]);
     // Both ways out stop listening: the no-panel answer left one term:ready listener behind per call.
     clearTimeout(waitTimer);
     if (offReady) offReady();
     if (!ready.ok) return { ok: false, error: ready.error };
     if (opts.signal && opts.signal.aborted) return { ok: false, cancelled: true, error: 'stopped before it started' };
+    // The panel's own size, so the command starts the size it is shown at: started at 100x24 and
+    // resized a moment later, Windows' console redrew the screen into the middle of its output.
+    if (ready.cols >= 20 && ready.rows >= 5) state.size = { cols: Math.min(500, ready.cols), rows: Math.min(200, ready.rows) };
 
     // ---- 2. start the command on a pty and bind the panel to it ----
         const opened = terminals.open({
             cwd,
-            cols: 100, rows: 24,
+            cols: state.size.cols, rows: state.size.rows,
             // The shell the agent's other commands run in. On Windows, cmd's own command line as
             // one string: node-pty quotes an argument list its own way, which cmd does not read.
             shellOverride: process.platform === 'win32'
@@ -155,7 +167,7 @@ async function runInteractive(command, opts = {}) {
         finish({
             ok: !state.cancelled && state.exitCode === 0,
             exitCode: state.exitCode,
-            output: scrub(state.output),
+            output: scrub(state.stream, state.size),
             timedOut: state.timedOut,
             cancelled: state.cancelled,
             userTyped: state.userTyped,
@@ -189,22 +201,135 @@ async function runInteractive(command, opts = {}) {
 }
 
 /**
- * What goes back to the model.
+ * The text a terminal shows after `stream` -- output chunks, and { cols, rows } where it was
+ * resized -- with scrollback, as plain lines.
  *
- * A command that asked for a password also echoed the prompt, and a program that forgot
- * to turn echo off could echo the password itself. Only the command's ordinary output is
- * wanted, so control sequences are stripped and the transcript is trimmed to its tail —
- * that is where a command says whether it worked.
+ * Stripping escape codes was not enough. Windows' console (ConPTY) moves the cursor instead of
+ * starting a new line when it redraws ("...TTL=128\x1b[7;1HPing statistics"), so dropping the
+ * move joined two lines, and a progress line redrawn with \r came back as every frame end to
+ * end. This plays the output on a small screen the way a terminal would: cursor moves, line
+ * and screen erases, carriage returns, scrolling. Colours and modes are ignored. A line the
+ * terminal wrapped at the edge is read back as the one line it was.
  */
-function scrub(text) {
-    const clean = String(text || '')
-        .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '')   // window-title sequences
-        .replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')             // colours, cursor moves
-        .replace(/\x1b[=>]/g, '')
-        .replace(/\r/g, '');
-    const lines = clean.split('\n').map((l) => l.replace(/\s+$/, ''));
-    const kept = lines.slice(-120).join('\n').trim();
+function screenText(stream, size) {
+    let cols = Math.max(20, Number(size && size.cols) || 100);
+    let rows = Math.max(5, Number(size && size.rows) || 24);
+    const lines = [''];
+    const cont = [false];        // lines[i] continues lines[i - 1] (wrapped at the edge)
+    let top = 0;                 // lines[top] is the screen's first row
+    let r = 0;
+    let c = 0;
+    let saved = null;
+    const ensure = (i) => { while (lines.length <= i) { lines.push(''); cont.push(false); } };
+    const down = () => { if (r >= rows - 1) top++; else r++; ensure(top + r); };
+    const setRow = (i, s) => { ensure(i); lines[i] = s; };
+    const put = (ch) => {
+        if (c >= cols) { down(); c = 0; cont[top + r] = true; }
+        const i = top + r;
+        ensure(i);
+        let l = lines[i];
+        if (l.length < c) l += ' '.repeat(c - l.length);
+        lines[i] = l.slice(0, c) + ch + l.slice(c + 1);
+        c++;
+    };
+    const csi = (params, final) => {
+        const priv = /^[<=>?]/.test(params);
+        const p = (priv ? params.slice(1) : params).split(';').map((x) => parseInt(x, 10));
+        const n = (k, d = 1) => (Number.isFinite(p[k]) && p[k] > 0 ? p[k] : d);
+        if (priv) return;                                   // modes (?25l, ?1004h, ...): nothing to draw
+        const i = top + r;
+        switch (final) {
+            case 'H': case 'f': r = Math.min(rows - 1, n(0) - 1); c = Math.min(cols - 1, n(1) - 1); ensure(top + r); break;
+            case 'A': r = Math.max(0, r - n(0)); break;
+            case 'B': case 'e': r = Math.min(rows - 1, r + n(0)); ensure(top + r); break;
+            case 'C': case 'a': c = Math.min(cols - 1, c + n(0)); break;
+            case 'D': c = Math.max(0, c - n(0)); break;
+            case 'E': r = Math.min(rows - 1, r + n(0)); c = 0; ensure(top + r); break;
+            case 'F': r = Math.max(0, r - n(0)); c = 0; break;
+            case 'G': case '`': c = Math.min(cols - 1, n(0) - 1); break;
+            case 'd': r = Math.min(rows - 1, n(0) - 1); ensure(top + r); break;
+            case 'K': {
+                ensure(i);
+                const k = Number.isFinite(p[0]) ? p[0] : 0;
+                if (k === 0) lines[i] = lines[i].slice(0, c);
+                else if (k === 1) lines[i] = ' '.repeat(Math.min(c + 1, lines[i].length)) + lines[i].slice(c + 1);
+                else lines[i] = '';
+                break;
+            }
+            case 'J': {
+                const k = Number.isFinite(p[0]) ? p[0] : 0;
+                if (k === 0) { ensure(i); lines[i] = lines[i].slice(0, c); for (let j = i + 1; j < top + rows && j < lines.length; j++) setRow(j, ''); }
+                else if (k === 1) { for (let j = top; j < i; j++) setRow(j, ''); }
+                else { for (let j = top; j < top + rows && j < lines.length; j++) setRow(j, ''); }
+                break;
+            }
+            case 'X': { ensure(i); const l = lines[i]; if (l.length > c) lines[i] = l.slice(0, c) + ' '.repeat(Math.min(n(0), l.length - c)) + l.slice(c + n(0)); break; }
+            case 'P': { ensure(i); const l = lines[i]; lines[i] = l.slice(0, c) + l.slice(c + n(0)); break; }
+            case '@': { ensure(i); const l = lines[i]; if (l.length > c) lines[i] = l.slice(0, c) + ' '.repeat(n(0)) + l.slice(c); break; }
+            case 's': saved = [r, c]; break;
+            case 'u': if (saved) { [r, c] = saved; } break;
+            default: break;                                 // colours (m), scroll regions, reports
+        }
+    };
+    const resize = (sz) => {
+        const nc = Math.max(20, Number(sz.cols) || cols);
+        const nr = Math.max(5, Number(sz.rows) || rows);
+        // As a terminal does: shrinking keeps the cursor's line on screen, growing pulls
+        // scrollback down. The console then redraws its screen at the new size.
+        const abs = top + r;
+        if (nr < rows) { r = Math.min(r, nr - 1); top = abs - r; }
+        else if (nr > rows) { const d = Math.min(top, nr - rows); top -= d; r += d; }
+        cols = nc; rows = nr;
+        c = Math.min(c, cols - 1);
+    };
+    for (const part of Array.isArray(stream) ? stream : [stream]) {
+        if (part && typeof part === 'object') { resize(part); continue; }
+        const s = String(part == null ? '' : part);
+        for (let k = 0; k < s.length; k++) {
+            const ch = s[k];
+            if (ch === '\x1b') {
+                const rest = s.slice(k + 1, k + 4096);
+                let m = /^\[([0-9:;<=>?]*)[ -\/]*([@-~])/.exec(rest);
+                if (m) { csi(m[1], m[2]); k += m[0].length; continue; }
+                // OSC (window title, links), DCS, APC, PM, SOS: up to BEL or ESC \, dropped.
+                m = /^[\]P_^X][\s\S]*?(\x07|\x1b\\)/.exec(rest);
+                if (m) { k += m[0].length; continue; }
+                if (/^[\]P_^X]/.test(rest)) break;          // cut off at the end: nothing to show
+                if (rest[0] === '7') { saved = [r, c]; k += 1; continue; }
+                if (rest[0] === '8') { if (saved) [r, c] = saved; k += 1; continue; }
+                if (rest[0] === 'M') { if (r > 0) r--; k += 1; continue; }
+                if (rest[0] === 'E') { down(); c = 0; k += 1; continue; }
+                m = /^[ -\/]*[0-~]/.exec(rest);              // charset and other two-byte codes
+                k += m ? m[0].length : 0;
+                continue;
+            }
+            if (ch === '\r') { c = 0; continue; }
+            if (ch === '\n') { down(); c = 0; continue; }
+            if (ch === '\b') { c = Math.max(0, c - 1); continue; }
+            if (ch === '\t') { c = Math.min(cols - 1, (Math.floor(c / 8) + 1) * 8); continue; }
+            if (ch < ' ' || ch === '\x7f') continue;        // bell and other controls
+            put(ch);
+        }
+    }
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+        if (cont[i] && out.length) out[out.length - 1] += lines[i];
+        else out.push(lines[i]);
+    }
+    return out.map((l) => l.replace(/\s+$/, '')).join('\n');
+}
+
+/**
+ * What goes back to the model: what the terminal showed, trimmed to its tail -- that is where
+ * a command says whether it worked.
+ *
+ * A command that asked for a password also echoed the prompt, and a program that forgot to
+ * turn echo off could echo the password itself; only the command's ordinary output is wanted.
+ * `input` is the recorded stream (or plain text); `size` the terminal's size at the start.
+ */
+function scrub(input, size) {
+    const kept = screenText(input, size).split('\n').slice(-120).join('\n').trim();
     return kept.length > 8000 ? kept.slice(-8000) : kept;
 }
 
-module.exports = { runInteractive, noteChunk, noteExit, scrub };
+module.exports = { runInteractive, noteChunk, noteExit, noteResize, scrub, screenText };

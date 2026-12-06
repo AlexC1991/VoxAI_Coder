@@ -32,9 +32,11 @@ function bucket(sessionId) {
  * object — never reject — so a crash lands in the queue as a failed report rather
  * than an unhandled rejection that takes the process with it.
  */
-function start(sessionId, { subId, label, promise, controller }) {
+function start(sessionId, { subId, label, promise, controller, reserve }) {
   const b = bucket(sessionId);
-  const rec = { subId, label: label || '', startedAt: Date.now(), controller, result: null };
+  // reserve: the share of the run's allowance this worker may spend. It stays held until the
+  // report is delivered and its real cost charged, so the next helper cannot be handed it too.
+  const rec = { subId, label: label || '', startedAt: Date.now(), controller, result: null, reserve: Number(reserve) > 0 ? Number(reserve) : 0 };
   b.running.set(subId, rec);
   Promise.resolve(promise)
     .then((result) => { rec.result = result; })
@@ -47,6 +49,15 @@ function start(sessionId, { subId, label, promise, controller }) {
       b.done.push(rec);
     });
   return rec;
+}
+
+/** What background workers may still spend: running ones, and finished ones not yet charged. */
+function reserved(sessionId) {
+  const b = bucket(sessionId);
+  let n = 0;
+  for (const r of b.running.values()) n += r.reserve || 0;
+  for (const r of b.done) if (!r.delivered) n += r.reserve || 0;
+  return n;
 }
 
 function runningCount(sessionId) {
@@ -130,5 +141,5 @@ function formatCompletion(rec) {
 }
 
 module.exports = {
-  start, drain, listAll, runningCount, waitForAll, cancel, cancelAll, clear, formatCompletion,
+  start, drain, listAll, reserved, runningCount, waitForAll, cancel, cancelAll, clear, formatCompletion,
 };

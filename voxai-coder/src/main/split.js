@@ -30,7 +30,9 @@ function createSplit({ rootV, WebContentsView, prefs, pageFile, guard, first, on
   const active = () => panes.length > 0;
 
   function state() { return { panes: sids(), max: MAX_PANES + 1, active: find(activeSid) ? activeSid : '' }; }
+  let quiet = 0;      // inside swap: one state at the end, not one per step
   function changed() {
+    if (quiet) return;
     for (const c of [first(), ...contents()]) { try { c && c.send('split:state', state()); } catch { /* closing */ } }
     try { onChange && onChange(state()); } catch { /* not fatal */ }
   }
@@ -70,10 +72,17 @@ function createSplit({ rootV, WebContentsView, prefs, pageFile, guard, first, on
     if (find(sid) || String(sid) === mainSid) return { ok: false, error: 'already open' };
     const old = p.sid;
     const wasActive = activeSid === old;
-    remove(old);
-    const r = add(sid, at);
-    if (!r.ok) add(old, at);
-    if (wasActive) setActive(r.ok ? sid : old);
+    // One state for the whole swap: remove, add and setActive each sent one, so the layout
+    // dropped to one pane fewer and came back, and the list was drawn three times per click.
+    quiet++;
+    let r;
+    try {
+      remove(old);
+      r = add(sid, at);
+      if (!r.ok) add(old, at);
+      if (wasActive) setActive(r.ok ? sid : old);
+    } finally { quiet--; }
+    changed();
     return r;
   }
 
@@ -124,10 +133,12 @@ function createSplit({ rootV, WebContentsView, prefs, pageFile, guard, first, on
   /** The session a pane's page shows, from its webContents (null for the first page). */
   const paneOf = (wc) => { const p = panes.find((x) => x.view.webContents === wc); return p ? p.sid : null; };
   const contents = () => panes.map((p) => p.view.webContents).filter((wc) => wc && !wc.isDestroyed());
+  /** The page showing a session side by side, or null (the window's own page may show it). */
+  const contentsOf = (sid) => { const p = find(String(sid || '')); const wc = p && p.view.webContents; return wc && !wc.isDestroyed() ? wc : null; };
 
   /** The panes on screen now, with where they are (for a snapshot while a dialog is open). */
   function shown() { return panes.filter((p) => { try { return p.view.getVisible(); } catch { return false; } }).map((p) => ({ view: p.view, rect: p.view.getBounds() })); }
-  return { add, swap, remove, place, hold, shown, setMain, setActive, mainSession: () => mainSid, focus, state, sids, active, paneOf, contents, MAX_PANES };
+  return { add, swap, remove, place, hold, shown, setMain, setActive, mainSession: () => mainSid, focus, state, sids, active, paneOf, contents, contentsOf, MAX_PANES };
 }
 
 module.exports = { createSplit, MAX_PANES };

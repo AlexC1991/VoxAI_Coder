@@ -682,6 +682,8 @@ async function* runAgent(opts) {
     // until the run FINISHED -- which is the whole point of steering, so the only way to
     // get one through was to press Stop first. See main.js (steerFor).
     checkSteer = null,
+    // A worker's deadline (spawn.js), so it is told to finish before it is stopped.
+    deadlineAt = 0,
   } = opts;
   let access = normalizeAccess(opts.access || 'test');
 
@@ -1054,6 +1056,7 @@ async function* runAgent(opts) {
   // maxTurns keep their caps.
   const turnCapOff = !(Number(maxTurns) > 0) && !isSubAgent && (access === 'auto' || access === 'full');
   let turnsRun = 0;
+  let warnedNearEnd = false;
 
   for (let turn = 0; (turnCapOff && !costUnknown) || turn < turnLimit; turn++, turnsRun = turn) {
     if (signal && signal.aborted) { bg.cancelAll(session.id); yield { type: 'cancelled' }; return; }
@@ -1065,7 +1068,21 @@ async function* runAgent(opts) {
     for (const rec of bg.drain(session.id)) {
       session.messages.push({ role: 'user', content: bg.formatCompletion(rec) });
       const rr = rec.result || {};
-      if (Number(rr.usage && rr.usage.cost) > 0) spent += Number(rr.usage.cost);
+      // Charged like a worker that ran in the foreground: against the cap, into the saved
+      // ledger and on screen. Only the cap saw it, so the session's cost dropped it on reopen.
+      const u = rr.usage || {};
+      const bIn = Number(u.input) || 0, bOut = Number(u.output) || 0, bCR = Number(u.cacheRead) || 0, bCost = Number(u.cost) || 0;
+      if (bIn || bOut || bCost) {
+        const ru = runUsageOf(session);
+        ru.input += bIn; ru.output += bOut; ru.cacheRead += bCR; ru.cost += bCost;
+        ru.subIn = (ru.subIn || 0) + bIn; ru.subOut = (ru.subOut || 0) + bOut; ru.subCR = (ru.subCR || 0) + bCR;
+        addExtra(session, coderModel ? 'Coder' : 'Sub-agents', bCost);
+        yield { type: 'usage', usage: { prompt_tokens: bIn, completion_tokens: bOut, cost: bCost, total_cost: bCost, source: 'subagent' } };
+      }
+      if (bCost > 0) {
+        spent += bCost;
+        yield { type: 'budget', spent, budget, estimated: false, source: 'subagent' };
+      }
       yield {
         type: 'agent_finished',
         subId: rec.subId,
@@ -1079,6 +1096,19 @@ async function* runAgent(opts) {
     // Deliver anything the user steered into this run while it was going. Same slot as a
     // background agent finishing: appended at the END of the transcript, where changing
     // content costs nothing in cache terms, and read by the model at this turn's start.
+    // A worker near its turn or time limit is told so, once. Workers ran out mid-investigation
+    // with no warning: one asked only to edit two docs spent all its turns checking facts (it ran
+    // Blender) and never made the edit, and its report said nothing of what it had found.
+    if (isSubAgent && !warnedNearEnd) {
+      const turnsLeft = turnCapOff ? Infinity : turnLimit - turn;
+      const msLeft = Number(deadlineAt) > 0 ? Number(deadlineAt) - Date.now() : Infinity;
+      if ((turnLimit >= 8 && turnsLeft <= 3) || msLeft <= 120000) {
+        warnedNearEnd = true;
+        const left = turnsLeft <= 3 ? `${turnsLeft} tool turn${turnsLeft === 1 ? '' : 's'}` : 'about two minutes';
+        session.messages.push({ role: 'user', content: `[VOX LIMIT] You have ${left} left before you are stopped. Stop investigating. `
+          + 'If the change you were asked for is not made yet, make it now. Then end with your report: what you did, what you found, and what is left.' });
+      }
+    }
     if (checkSteer) {
       try {
         for (const text of checkSteer() || []) {
@@ -1149,9 +1179,10 @@ async function* runAgent(opts) {
         // A coder on this PC writes slowly: the 30B wrote a 570-line Breakout in ~12 of its 15
         // minutes and ran out before reporting, twice. The speed watch stops a starved one sooner.
         defaultSubTimeoutMs: coderModel ? Math.max((isLocal(coderModel) ? 30 : 15) * 60 * 1000, Number(subagentTimeoutMs) || 0) : subagentTimeoutMs,
-        // Sub-agents spend the PARENT's remaining allowance, never a fresh one.
-        // Rebuilt each turn so a fan-out later in the run sees the depleted figure.
-        budgetRemaining: Math.max(0, budget - spent), priceIn, priceOut, modelVision, visionOf, maxTokensOf, maxTokens, webSearch, computerUse, onOpenUrl, onAttachAtlas, localContext },
+        // Sub-agents spend the PARENT's remaining allowance, never a fresh one. Read live: a
+        // second spawn in the same turn saw the figure from the turn's start, and every
+        // background worker was handed the whole remainder, though others still held theirs.
+        get budgetRemaining() { return Math.max(0, budget - spent - bg.reserved(session.id)); }, priceIn, priceOut, modelVision, visionOf, maxTokensOf, maxTokens, webSearch, computerUse, onOpenUrl, onAttachAtlas, localContext },
       // mcpServers were never passed, so no configured MCP server could be seen.
       getSettings: () => ({ access, mcpServers: mcpServers || {} }),
       getAccess: () => access,

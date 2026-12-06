@@ -82,6 +82,20 @@ function taskSummary(task, max = 90) {
 const endSentence = (s) => (/[.!?…]$/.test(s) ? s : s + '.');
 const SUB_TIMEOUT_FLOOR_MS = 10000;
 
+/** A worker's last few things it said (not tool output), newest last, at most ~2000 characters. */
+function lastWords(messages, max = 2000) {
+  const said = [];
+  for (let i = (messages || []).length - 1; i >= 0 && said.length < 3; i--) {
+    const m = messages[i];
+    if (!m || m.role !== 'assistant') continue;
+    const t = typeof m.content === 'string' ? m.content
+      : (Array.isArray(m.content) ? m.content.map((p) => (p && p.type === 'text' ? p.text : '')).join('') : '');
+    if (t && t.trim()) said.unshift(t.trim());
+  }
+  const all = said.join('\n…\n');
+  return all.length > max ? '…' + all.slice(all.length - max) : all;
+}
+
 function makeSpawnTool({ runner, agentOpts, userData, live, emit }) {
   const isSubAgent = Boolean(agentOpts && agentOpts.isSubAgent);
 
@@ -233,6 +247,7 @@ function makeSpawnTool({ runner, agentOpts, userData, live, emit }) {
         // The session's own browser: the worker's checks show in its preview, one action at a time.
         onOpenUrl: agentOpts.onOpenUrl || null,
         onAttachAtlas: agentOpts.onAttachAtlas || null,
+        deadlineAt: Number.isFinite(timeoutMs) && timeoutMs > 0 ? Date.now() + timeoutMs : 0,
       });
       if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
         timer = setTimeout(() => { timedOut = true; try { subCtl.abort(); } catch {} }, timeoutMs);
@@ -311,11 +326,17 @@ function makeSpawnTool({ runner, agentOpts, userData, live, emit }) {
     // run dead the parent must not act on its answer as if it were authoritative.
     const statusText = timedOut ? `sub-agent timed out after ${Math.round(timeoutMs / 1000)}s`
       : (budgetHit ? `sub-agent stopped at its spend limit: ${budgetHit.message}`
-        : (limitHit ? `sub-agent stopped at its turn limit: ${limitHit.message}`
+        // Said to you, not the user: "send continue" was the user's message, and told you nothing.
+        : (limitHit ? `sub-agent stopped at its turn limit (${limitHit.turns || '?'} tool turns) before it finished`
           : (err ? err.message
             : (!done ? 'sub-agent ended without a final answer' : ''))));
 
     const answer = done ? String(done.content || '').slice(0, 12000) : '';
+    // Stopped before its answer: what it last said, so you know what it found and where it was.
+    // Reports came back as one line ("stopped at its turn limit") however much it had learned.
+    const lastNotes = !done ? lastWords(sub && sub.messages) : '';
+    const resumeHint = stopReason === 'completed' ? ''
+      : `\n\nIts work so far is kept: spawn_agent with resume: "${sub.id}" and a narrow follow-up lets it finish without starting again.`;
 
     return {
       ok: stopReason === 'completed',
@@ -334,7 +355,7 @@ function makeSpawnTool({ runner, agentOpts, userData, live, emit }) {
       // Partial work is still work — surface whatever the worker managed to say, but
       // never let it hide the fact that the run did not finish cleanly.
       result: stopReason === 'completed' ? answer
-        : `${statusText}${answer ? `\n\nPartial output before stopping:\n${answer}` : ''}`,
+        : `${statusText}${answer ? `\n\nPartial output before stopping:\n${answer}` : ''}${lastNotes ? `\n\nIts last notes before stopping:\n${lastNotes}` : ''}${resumeHint}`,
     };
   }
 
@@ -366,6 +387,7 @@ function makeSpawnTool({ runner, agentOpts, userData, live, emit }) {
       label,
       promise,
       controller: handle.controller,
+      reserve: budgetShare,
     });
 
     return {
@@ -460,4 +482,4 @@ function makeSpawnTool({ runner, agentOpts, userData, live, emit }) {
   };
 }
 
-module.exports = { makeSpawnTool, taskSummary, ROLES, READ_TOOLS, WRITE_TOOLS, SUB_TIMEOUT_FLOOR_MS };
+module.exports = { makeSpawnTool, lastWords, taskSummary, ROLES, READ_TOOLS, WRITE_TOOLS, SUB_TIMEOUT_FLOOR_MS };

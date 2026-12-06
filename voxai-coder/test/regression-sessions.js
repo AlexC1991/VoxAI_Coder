@@ -480,8 +480,8 @@ function loadWith(file, stubs) {
     check('the sandboxed renderer never touches process', !/\bprocess\.env\b/.test(code) && !/\bprocess\.(platform|versions|argv)\b/.test(code), (code.match(/process\.\w+/g) || []).slice(0, 3));
 
     // A refused send (e.g. image to a text-only model) cleared the image it told you to resend.
-    check('a refused send gives the text back', /catch \(err\)[\s\S]{0,1600}if \(here && ta && !ta\.value\.trim\(\)\) ta\.value = text;/.test(HTML), 'text lost');
-    check('...and the attachments', /catch \(err\)[\s\S]{0,1800}PENDING_ATTACH\.push\(\{ dataUrl: url/.test(HTML), 'image lost');
+    check('a refused send gives the text back', /catch \(err\)[\s\S]{0,2600}if \(here && ta && !ta\.value\.trim\(\)\) ta\.value = text;/.test(HTML), 'text lost');
+    check('...and the attachments', /catch \(err\)[\s\S]{0,2800}PENDING_ATTACH\.push\(\{ dataUrl: url/.test(HTML), 'image lost');
     check("Electron's IPC wrapper is stripped from errors", HTML.includes("replace(/^Error invoking remote method '[^']*':\\s*/, '')"), 'wrapper shown');
 
     // The model picker only changed the global default; runs use the session's model.

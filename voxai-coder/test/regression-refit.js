@@ -801,7 +801,7 @@ async function drain(gen) {
       v2.queue.shift(); sync(v2);
       check('and follows it as it moves up', v2.steerIdx === 1 && v2.queue[v2.steerIdx] === C, v2.steerIdx);
       check('a message going out re-finds the one being steered', H.includes('const next = v.queue.shift();\n  syncSteer(v);'), 'index kept');
-      check('Send on the start screen starts a session instead of doing nothing', /async function send\(\)\{\s*let v = actView\(\);[\s\S]{0,900}if \(!v\) \{\s*if \(!\$\('prompt'\)\.value\.trim\(\)\) return;[\s\S]{0,120}try \{ await newSession\(\); \}/.test(H), 'nothing');
+      check('Send on the start screen starts a session instead of doing nothing', /async function send\(\)\{\s*let v = actView\(\);[\s\S]{0,900}if \(!v\) \{\s*if \(!\$\('prompt'\)\.value\.trim\(\)\) return;[\s\S]{0,120}try \{ await newSession\(undefined, true\); \}/.test(H), 'nothing');
       check('Edit does not replace a draft', H.includes("if (ta.value.trim()) { toast('Send or clear what you are typing first, then edit this message.'); return; }"), 'replaced');
       check('Edit brings back the steer note and images', H.includes("ta.value = item.steer ? raw + '\\n\\n' + item.steer : raw;") && H.includes("if (url) PENDING_ATTACH.push({ dataUrl: url, name: 'image' });"), 'dropped');
     }
@@ -955,7 +955,7 @@ async function drain(gen) {
       const H = read('src/renderer/index.html'), M = read('src/main/main.js'), P = read('src/preload/preload.js');
       check('Settings has a Memory page for the open project', H.includes('<section class="set-page" data-set="memory" hidden>') && H.includes('function memoryDir(){ return viewDir(actView())') && H.includes("if (key === 'memory') {"), 'missing');
       check('Forget removes exactly that fact', M.includes("const i = Number.isInteger(index) && facts[index] && facts[index].text === exact ? index : facts.findIndex((f) => f.text === exact);") && P.includes("memoryForget: (workdir, exact, index) => ipcRenderer.invoke('memory:delete', { workdir, exact, index })"), 'by prefix');
-      check('Esc stops a running answer, unless something is open', H.includes("run: () => { const v = actView(); if (!v || !v.busy || overlayOpen()) return false; stopCurrent(); toast('Stopped.'); return true; } }"), 'nothing');
+      check('Esc stops a running answer, unless something is open', H.includes("run: (e) => { const v = actView(); if (!v || !v.busy || overlayOpen() || (e && typingElsewhere(e.target))) return false; stopCurrent(); toast('Stopped.'); return true; } }"), 'nothing');
       check('the Keyboard page is drawn from the same table', H.includes('for (const s of SHORTCUTS) {') && H.includes('<section class="set-page" data-set="keys" hidden>'), 'separate list');
       check('paste works from anywhere in the window', H.includes("document.addEventListener('paste', (e) => {\n  if (e.defaultPrevented || isField(e.target) || overlayOpen()) return;"), 'box only');
       check('a dropped or pasted file goes in as its path', P.includes('pathForFile: (file) =>') && P.includes('webUtils.getPathForFile(file)'), 'dropped');
@@ -2270,7 +2270,7 @@ async function drain(gen) {
     check('layouts: 2 columns, 3 = one left and two stacked, 4 = two by two', HTMLs.includes('html[data-split="3"] .split-slot[data-i="1"]{grid-column:3;grid-row:2;')
       && HTMLs.includes('html[data-split="4"] .split-slot[data-i="1"]{grid-column:2;grid-row:2;') && HTMLs.includes('html[data-split="4"] .work{grid-row:1}'), 'css');
     check('a session is dragged from the list (or "Open side by side"), and a pane keeps to its own', HTMLs.includes('b.draggable = true;') && HTMLs.includes('<button data-act="split">Open side by side</button>')
-      && HTMLs.includes("  if (!PANE && SPLIT.panes.includes(id)) { window.voxai.split.focus(id); return; }") && HTMLs.includes("async function newSession(dir){\n  if (PANE) return;"), 'page');
+      && HTMLs.includes("  if (!PANE && SPLIT.panes.includes(id)) { window.voxai.split.focus(id); return; }") && HTMLs.includes("async function newSession(dir, here){\n  if (PANE) return;"), 'page');
     check('another session\'s usage does not paint this header', HTMLs.includes('if (v.tokens && v === actView()) updateSessStats(v);'), 'stats');
 
     // The balance counts down as each step reports its cost, in every session, and a reading from
@@ -2448,7 +2448,7 @@ async function drain(gen) {
       && Math.abs(pricesOf(cap, 'anthropic/claude-opus-5.5').write - 0.000005) < 1e-12 && read('src/renderer/index.html').includes("if (!at || Date.now() - at < (hour ? 60 * 60 * 1000 : CACHE_TTL_MS)) return null;"), 'price');
     const MAINh = read('src/main/main.js'), HTMLh = read('src/renderer/index.html'), ATh = read('src/main/attention.js');
     check('the layout is saved as it changes and put back on start (missing sessions skipped)', MAINh.includes('raw.splitLayout = layout; writeSettingsFile(raw);')
-      && HTMLh.includes('if (L && Array.isArray(L.panes) && window.voxai.split) for (const sid of L.panes.slice(0, 3)) if (have(sid) && sid !== activeId) await window.voxai.split.add(sid);'), 'layout');
+      && HTMLh.includes('if (L && Array.isArray(L.panes) && window.voxai.split && !open.length) for (const sid of L.panes.slice(0, 3)) if (have(sid) && sid !== activeId) await window.voxai.split.add(sid);'), 'layout');
     check('the first time it hides to the tray, it says so once', ATh.includes("tray.displayBalloon({ iconType: 'info', title: 'VoxAI Coder is still running',") && ATh.includes("saveSetting && saveSetting('trayHintShown', true)"), 'tray');
   }
 
@@ -2546,7 +2546,7 @@ async function drain(gen) {
       && read('src/main/main.js').includes('coderVision: sess.coderModel ? modelVision(sess.coderModel) : null,') && A.includes("blindCoder: coderVision === false")
       && A.includes("if (coderVision === false && subs.some((s) => s && s.ok !== false && visual(s))) result.team_note = 'The coder cannot see images"), bl.map((x) => !!x));
     check('a session back from a side pane shows its whole history, not just what arrived since (live events had started a bare view)',
-      H.includes('if (v && !v.opened) { keepPerm = v.perm ?') && H.includes('if (keepPerm) { v.perm = keepPerm.perm; v.permQueue = keepPerm.permQueue; }'), 'history');
+      H.includes('if (v && !v.opened) {\n    keepPerm = v.perm ?') && H.includes('if (keepPerm) { v.perm = keepPerm.perm; v.permQueue = keepPerm.permQueue; }'), 'history');
     check('a worker on another model is asked about its own eyes (Muse Spark got its screenshots as V4.1 descriptions)',
       SPw.includes("(typeof agentOpts.visionOf === 'function' ? (() => { try { const v = agentOpts.visionOf(task.model || sub.model || agentOpts.defaultSubModel);")
       && A.includes('priceIn, priceOut, modelVision, visionOf, maxTokensOf, maxTokens, webSearch, computerUse, onOpenUrl, onAttachAtlas, localContext },') && read('src/main/main.js').includes('visionOf: (id) => modelVision(id),'), 'visionOf');
@@ -2599,7 +2599,7 @@ async function drain(gen) {
     const n0 = OR.freeUse.n; OR.freeUse.day = new Date().toISOString().slice(0, 10);
     check('the counter only counts :free models', (() => { const src = O.slice(O.indexOf('function noteFree'), O.indexOf('async function chatCompletions')); const f = new Function('freeUse', src + '\nnoteFree("a/b:free"); noteFree("a/b"); return freeUse.n;'); return f({ day: OR.freeUse.day, n: 0, onChange: null }) === 1; })(), n0);
     const SPl = read('src/main/split.js'), PRE = read('src/preload/preload.js');
-    check('a dialog or menu in the page is not covered by the preview or split panes: they step aside and a snapshot stands in', H.includes("const OVERLAY_OPEN = '.modal-bg.show, .share-bg, .chip.open';")
+    check('a dialog or menu in the page is not covered by the preview or split panes: they step aside and a snapshot stands in', H.includes("const OVERLAY_OPEN = '.modal-bg.show, .share-bg, .chip.open, #sessMenu.open';")
       && H.includes('const shots = await window.voxai.split.overlay(true);') && H.includes('#overlayShots{position:fixed;inset:0;z-index:30;pointer-events:none}')
       && M.includes("ipcMain.handle('overlay:hold', async (e, on) => {") && M.includes('if (overlayHeld) { v._revealed = false; v.setVisible(false); continue; }') && M.includes('split.hold(dragHeld || overlayHeld)')
       && SPl.includes('function shown() {') && PRE.includes("overlay: (on) => ipcRenderer.invoke('overlay:hold', !!on),"), 'overlay');

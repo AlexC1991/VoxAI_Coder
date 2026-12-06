@@ -68,8 +68,13 @@ function forkSession(src, { nth, text } = {}) {
   if (at === undefined) return { ok: false, error: 'That message is no longer in the session (older turns were summarised). Fork from a later one.' };
   const copy = createSession({ workdir: src.workdir, model: src.model, title: ('Fork: ' + String(src.title || 'session')).slice(0, 80) });
   copy.coderModel = src.coderModel || '';
+  // Which session it came from: the sidebar files it under that one, and its thread says so.
+  copy.forkOf = src.id;
   copy.messages = JSON.parse(JSON.stringify(src.messages.slice(0, at)));
-  if (src.promptFrozen) copy.promptFrozen = src.promptFrozen;
+  copy.forkAt = copy.messages.length;   // where the copied part ends: the thread marks it
+  // A copy, not the same object: a run in the fork records what memory the model was told
+  // (prefix.js commit), and on a shared object that marked it told in the original too.
+  if (src.promptFrozen) copy.promptFrozen = JSON.parse(JSON.stringify(src.promptFrozen));
   if (src.prunedStore && Object.keys(src.prunedStore).length) copy.prunedStore = JSON.parse(JSON.stringify(src.prunedStore));
   const m = src.messages[at];
   const images = Array.isArray(m.content) ? m.content.filter((p) => p && p.type === 'image_url') : [];
@@ -116,7 +121,7 @@ async function saveSession(userData, session) {
   const dir = sessionsDir(userData);
   await fsp.mkdir(dir, { recursive: true });
   const lines = [
-    JSON.stringify({ kind: 'meta', id: session.id, title: session.title, workdir: session.workdir, model: session.model, ...(session.coderModel ? { coderModel: session.coderModel } : {}), ...(session.parentId ? { parentId: session.parentId } : {}), createdAt: session.createdAt, updatedAt: session.updatedAt }),
+    JSON.stringify({ kind: 'meta', id: session.id, title: session.title, workdir: session.workdir, model: session.model, ...(session.coderModel ? { coderModel: session.coderModel } : {}), ...(session.parentId ? { parentId: session.parentId } : {}), ...(session.forkOf ? { forkOf: session.forkOf, forkAt: session.forkAt || 0 } : {}), createdAt: session.createdAt, updatedAt: session.updatedAt }),
     ...session.messages.map((m) => JSON.stringify({ kind: 'message', message: m })),
     ...(session.usage || []).map((u) => JSON.stringify({ kind: 'usage', usage: u })),
     // Where runs stopped at a limit or failed, so a reopened session says so.
@@ -197,7 +202,7 @@ async function loadSession(userData, id) {
     if (!line.trim()) continue;
     // One damaged line (a save cut short by a crash) costs that line, not the whole session.
     let o; try { o = JSON.parse(line); } catch { continue; }
-    if (o.kind === 'meta') Object.assign(session, { title: o.title, workdir: o.workdir, model: o.model, coderModel: o.coderModel || '', parentId: o.parentId || null, createdAt: o.createdAt, updatedAt: o.updatedAt });
+    if (o.kind === 'meta') Object.assign(session, { title: o.title, workdir: o.workdir, model: o.model, coderModel: o.coderModel || '', parentId: o.parentId || null, forkOf: o.forkOf || null, forkAt: Number(o.forkAt) || 0, createdAt: o.createdAt, updatedAt: o.updatedAt });
     else if (o.kind === 'message') session.messages.push(o.message);
     else if (o.kind === 'usage') session.usage.push(o.usage);
     else if (o.kind === 'todos') session.todos = o.todos;
@@ -264,7 +269,7 @@ async function listSessions(userData, limit = 50, { subs = false } = {}) {
       if (!row || row.stamp !== stamp) {
         const lines = (await fsp.readFile(file, 'utf8')).split('\n');
         const o = JSON.parse(lines[0]);
-        row = { stamp, meta: o.kind === 'meta' ? { id: o.id, title: o.title, workdir: o.workdir, model: o.model, parentId: o.parentId || null, updatedAt: o.updatedAt, asking: endsOnQuestion(lines), sub: isSubSession(o) } : null };
+        row = { stamp, meta: o.kind === 'meta' ? { id: o.id, title: o.title, workdir: o.workdir, model: o.model, parentId: o.parentId || null, forkOf: o.forkOf || null, updatedAt: o.updatedAt, asking: endsOnQuestion(lines), sub: isSubSession(o) } : null };
         listed.set(file, row);
       }
       // Sub-agent sessions stay on disk (a worker can be resumed) but are not listed
@@ -326,7 +331,7 @@ async function deleteSession(userData, id) {
 /** Serialize a session as JSONL text (for export). */
 function exportSession(session) {
   const lines = [
-    JSON.stringify({ kind: 'meta', id: session.id, title: session.title, workdir: session.workdir, model: session.model, ...(session.coderModel ? { coderModel: session.coderModel } : {}), ...(session.parentId ? { parentId: session.parentId } : {}), createdAt: session.createdAt, updatedAt: session.updatedAt }),
+    JSON.stringify({ kind: 'meta', id: session.id, title: session.title, workdir: session.workdir, model: session.model, ...(session.coderModel ? { coderModel: session.coderModel } : {}), ...(session.parentId ? { parentId: session.parentId } : {}), ...(session.forkOf ? { forkOf: session.forkOf, forkAt: session.forkAt || 0 } : {}), createdAt: session.createdAt, updatedAt: session.updatedAt }),
     ...(session.messages || []).map((m) => JSON.stringify({ kind: 'message', message: m })),
     ...(session.usage || []).map((u) => JSON.stringify({ kind: 'usage', usage: u })),
     ...(session.stops || []).map((st) => JSON.stringify({ kind: 'stop', stop: st })),

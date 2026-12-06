@@ -534,6 +534,21 @@ function supportsReasoning(model) {
     && !/coder|codex/.test(m);
 }
 
+/** An error sent inside the stream, said as plainly as one before it (responseError). */
+function streamError(e) {
+  const err0 = e && typeof e === 'object' ? e : {};
+  const code = Number(err0.code) || 0;
+  const meta = err0.metadata || {};
+  const msg = String(err0.message || 'it reported an error').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const who = meta.provider_name ? ` (${meta.provider_name})` : '';
+  const err = new Error(`The model's provider${who} stopped partway through its answer: ${msg.replace(/\.$/, '')}.`);
+  err.status = code;
+  // Rate limits and a failing provider pass; a refused request does not.
+  err.retryable = !code || code === 408 || code === 429 || code >= 500;
+  err.midStream = true;
+  return err;
+}
+
 /** Minimal SSE consumer → accumulates content + tool_calls, forwards deltas. */
 async function consumeSSE(body, onEvent, idleMs) {
   const reader = body.getReader();
@@ -587,6 +602,13 @@ async function consumeSSE(body, onEvent, idleMs) {
       lastReal = Date.now();
       if (json.usage) usage = json.usage;
       const choice = json.choices && json.choices[0];
+      // A provider that fails partway: OpenRouter sends the error as a chunk (often with
+      // finish_reason "error") and ends the stream. It was dropped, so the step read as an empty
+      // or cut-off answer and the run carried on as if the model had finished.
+      if (json.error || (choice && choice.finish_reason === 'error')) {
+        try { reader.cancel(); } catch { /* already closed */ }
+        throw streamError(json.error);
+      }
       // finish_reason is the model's own termination signal. 'length' means it ran
       // out of max_tokens MID-generation — a truncated answer, or worse a truncated
       // tool-call arguments JSON. Inferring "done" from an empty tool_calls array

@@ -963,8 +963,16 @@ function stackBrowser(v, onTop) {
   if (!rootV || !v) return;
   // On top by its flag but not in the window's tree (something took it out): showing it again
   // has to put it back, or it stays loaded, sized and invisible.
+  // Where it should be: the window, or its park window off screen. Only the window was looked in,
+  // so a parked browser read as lost and every layout (each resize, each split change) closed
+  // its park window, made a new one and showed it, undoing napBrowser's sleep.
   let inTree = true;
-  try { const kids = rootV.children; if (Array.isArray(kids)) inTree = kids.includes(v); } catch { inTree = true; }
+  try {
+    const holder = (!onTop && !PARK_IN_WINDOW) ? (v._park && !v._park.isDestroyed() ? v._park.contentView : null) : rootV;
+    const kids = holder && holder.children;
+    if (!holder) inTree = false;
+    else if (Array.isArray(kids)) inTree = kids.includes(v);
+  } catch { inTree = true; }
   if (v._onTop === onTop && inTree) return;
   try {
     if (v._onTop === false && v._park && !v._park.isDestroyed()) { v._park.contentView.removeChildView(v); unpark(v); }
@@ -1211,7 +1219,12 @@ app.whenReady().then(() => {
     return terminals.open({ cwd: typeof a.cwd === 'string' && a.cwd ? a.cwd : undefined, cols: a.cols, rows: a.rows });
   });
   ipcMain.on('term:write', (_e, arg) => { if (arg && typeof arg.id === 'string') terminals.write(arg.id, String(arg.data == null ? '' : arg.data)); });
-  ipcMain.on('term:resize', (_e, arg) => { if (arg && typeof arg.id === 'string') terminals.resize(arg.id, arg.cols, arg.rows); });
+  ipcMain.on('term:resize', (_e, arg) => {
+    if (!arg || typeof arg.id !== 'string') return;
+    const r = terminals.resize(arg.id, arg.cols, arg.rows);
+    // A command the agent runs: its output is read back on a screen of this size (interactive.js).
+    if (r && r.ok) { try { interactive.noteResize(arg.id, Number(arg.cols), Number(arg.rows)); } catch { /* not one of its runs */ } }
+  });
   ipcMain.on('term:close', (_e, arg) => { if (arg && typeof arg.id === 'string') terminals.close(arg.id); });
   // Review and ship (backend/review.js): the session folder's changes, hunk by hunk, then
   // commit, push, pull request and its checks. Every one is a button the user pressed.
@@ -1302,7 +1315,11 @@ app.whenReady().then(() => {
     if (e.sender !== chatWebContents()) return;
     const v = sessionBrowsers.get(String(sid || ''));
     if (!v || v === browserV) return;
-    browserV = v; atlasOpen = true; layoutAtlas(); broadcastPreviewState();
+    browserV = v;
+    // Side by side the preview is closed: marked open here, it came back over the main page at
+    // its old place when the last pane closed.
+    if (!(split && split.active())) atlasOpen = true;
+    layoutAtlas(); broadcastPreviewState();
   });
   ipcMain.handle('split:remove', (e, sid) => !!(split && split.remove(sid || split.paneOf(e.sender))));
   ipcMain.handle('split:state', () => (split ? split.state() : { panes: [], max: 4 }));
@@ -1531,7 +1548,7 @@ app.whenReady().then(() => {
     const running = [...controllers.keys()].some((k) => k.startsWith(id + ':'));
     const ask = running ? null : pendingAsk(sess);
     // The chat shows every read and screenshot, including those left out of the model's copy.
-    return { id: sess.id, title: sess.title, workdir: sess.workdir, model: sess.model, coderModel: sess.coderModel || '', messages: require('../backend/prune').restore(sess.messages, sess.prunedStore), todos: sess.todos, usage: sess.usage, stats: sess.stats, stops: sess.stops || [], runLog: sess.runLog || [], context, pendingAsk: ask };
+    return { id: sess.id, title: sess.title, workdir: sess.workdir, model: sess.model, coderModel: sess.coderModel || '', forkOf: sess.forkOf || null, forkAt: sess.forkAt || 0, messages: require('../backend/prune').restore(sess.messages, sess.prunedStore), todos: sess.todos, usage: sess.usage, stats: sess.stats, stops: sess.stops || [], runLog: sess.runLog || [], context, pendingAsk: ask };
   });
   // To the Recycle Bin, not erased: one misclick on Delete lost a whole conversation
   // for good. If the bin refuses, nothing is deleted and the user is told why.
@@ -1753,7 +1770,19 @@ app.whenReady().then(() => {
     });
   }
 
-  async function launchRun({ sessionId, text, attachments, resume = false, goalContinue = false, readOnly = false }) {
+  // One run per session. Nothing stopped a second: two sends close together (the queue's
+  // watchdog, a /loop step, a pane and the main page) each started a run, and both wrote into
+  // the same conversation. A session is held from the first moment, before the model checks and
+  // a local model's load, which come before the run is registered.
+  const startingRuns = new Set();
+  const runningOn = (sid) => startingRuns.has(sid) || [...controllers.keys()].some((k) => k.startsWith(sid + ':'));
+  async function launchRun(opts) {
+    const sid = opts && opts.sessionId;
+    if (sid && runningOn(sid)) throw new Error('This session is already running. Send again when it finishes, or Stop it first.');
+    if (sid) startingRuns.add(sid);
+    try { return await launchRunNow(opts); } finally { if (sid) startingRuns.delete(sid); }
+  }
+  async function launchRunNow({ sessionId, text, attachments, resume = false, goalContinue = false, readOnly = false }) {
     const s = getSettings(false);
     // A steered message goes to THIS run -- the live one -- not to the queue behind it.
     const steerTake = steerFor(sessionId);
@@ -1853,7 +1882,12 @@ app.whenReady().then(() => {
               timeoutSecs: o && o.timeoutSecs,
               signal: o && o.signal,
               terminals,
-              send: (ch, data) => allRenderers().send(ch, data),
+              // Only the page showing this session brings its panel forward: sent to every page, each
+              // side-by-side pane opened its terminal and closed the shell you had in it.
+              send: (ch, data) => {
+                const page = (split && split.contentsOf(sess.id)) || chatWebContents();
+                if (page && !page.isDestroyed()) page.send(ch, data);
+              },
             });
           } : null,
           compactThreshold: s.compactThreshold, toolResultMaxChars: s.toolResultMaxChars, hardFraction: s.hardFraction,
