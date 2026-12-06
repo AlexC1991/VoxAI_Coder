@@ -188,6 +188,7 @@ function makeSpawnTool({ runner, agentOpts, userData, live, emit }) {
     const prompt = resumed
       ? String(task.task || '')
       : `${role.brief}\n\nTASK:\n${String(task.task || '')}`;
+    const workerModel = task.model || sub.model || agentOpts.defaultSubModel || agentOpts.model;
 
     try {
       const gen = runner({
@@ -196,12 +197,15 @@ function makeSpawnTool({ runner, agentOpts, userData, live, emit }) {
         apiKey: agentOpts.apiKey,
         host: agentOpts.host,
         model: task.model || sub.model || agentOpts.defaultSubModel || agentOpts.model,
-        // A worker does not inherit an expensive level: the model's default at most (helperEffort).
-        reasoningEffort: require('../providers/openrouter').helperEffort(agentOpts.reasoningEffort),
-        // The catalogue entry describes the parent's model; a worker on another model
-        // gets "unknown", which sends nothing rather than a level it may not take.
-        reasoningSpec: (task.model || sub.model || agentOpts.defaultSubModel || agentOpts.model) === agentOpts.model
-          ? agentOpts.reasoningSpec : undefined,
+        // A worker on another model (Team's coder) uses ITS model's level and catalogue entry
+        // (levels are kept per model); on the parent's own model, the parent's. Either way a worker
+        // does not take an expensive level: the model's default at most (helperEffort).
+        reasoningEffort: require('../providers/openrouter').helperEffort(
+          workerModel !== agentOpts.model && typeof agentOpts.reasoningOf === 'function' ? agentOpts.reasoningOf(workerModel) : agentOpts.reasoningEffort),
+        // Unknown ("undefined") sends nothing rather than a level the model may not take.
+        reasoningSpec: workerModel === agentOpts.model ? agentOpts.reasoningSpec
+          : (typeof agentOpts.reasoningSpecOf === 'function' ? agentOpts.reasoningSpecOf(workerModel) : undefined),
+        reasoningOf: agentOpts.reasoningOf || null, reasoningSpecOf: agentOpts.reasoningSpecOf || null,
         // A read-only role is enforced by the TOOL SURFACE, and its access level is
         // pinned low so nothing mutating could be auto-approved even if it leaked in.
         access: role.access || agentOpts.access || 'full',

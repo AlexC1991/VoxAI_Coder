@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-yqkxaVlmrpdu+HbMIx+tQlzsQ+wM/wbr+X5Bvj2dDkM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-dvlKXhFmjl+hXPAcYks00dw6xVGbKzeO8IAKobjR4nc='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VoxAI Coder</title>
@@ -5438,16 +5438,25 @@ function resolveReasoning(choice, spec){
   if (c === 'none') return reasoningDefault(spec);
   return keys.includes('on') ? 'on' : nearestKey(keys, c);
 }
+/** The thinking level chosen for a model; 'default' (its own level) until you pick one for it. It
+ *  was one setting for every model, so High picked once went to every model you switched to. */
+function effortOf(id){ return (S && S.reasoningByModel && S.reasoningByModel[id]) || 'default'; }
+async function saveEffort(id, k){
+  const m = Object.assign({}, (S && S.reasoningByModel) || {});
+  if (!k || k === 'default') delete m[id]; else m[id] = k;
+  S = await window.voxai.saveSettings({ reasoningByModel: m });
+}
 function paintReasonChip(){
   const c = $('chipReason'); if (!c) return;
   const spec = reasoningSpecFor(activeModel());
   // The catalogue says this model does not think: there is nothing to set.
   c.hidden = spec === null;
   const val = $('chipReasonVal');
-  if (spec === undefined) { val.textContent = S.reasoningEffort && S.reasoningEffort !== 'default' ? (EFFORT_TEXT[S.reasoningEffort] || [S.reasoningEffort])[0] : 'Model default'; return; }
+  const chosen = effortOf(activeModel());
+  if (spec === undefined) { val.textContent = chosen !== 'default' ? (EFFORT_TEXT[chosen] || [chosen])[0] : 'Model default'; return; }
   if (!spec) return;
   if (!reasoningKeys(spec).length) { val.textContent = 'Always on'; return; }
-  const lvl = resolveReasoning(S.reasoningEffort, spec), def = reasoningDefault(spec);
+  const lvl = resolveReasoning(chosen, spec), def = reasoningDefault(spec);
   val.textContent = EFFORT_TEXT[lvl][0];
   const ord = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
   const dear = ord.indexOf(lvl) > ord.indexOf(def) && ord.indexOf(def) >= 0;
@@ -5476,19 +5485,19 @@ function renderReasonMenu(){
     renderOptionMenu(menu, 'Thinking', [{ key: 'on', name: 'Always on', on: true, fixed: true, note: name + ' always thinks before answering.' }], () => {});
     return;
   }
-  const cur = resolveReasoning(S.reasoningEffort, spec);
+  const chosen = effortOf(id);
+  const cur = resolveReasoning(chosen, spec);
   const def = reasoningDefault(spec);
-  const followsModel = !S.reasoningEffort || S.reasoningEffort === 'default';
-  // "Model default" follows each model's own level, so switching models never carries a dear
-  // level over (High picked for one model would otherwise go with you to the next).
+  const followsModel = chosen === 'default';
+  // A level is kept for this model only: every other model stays on its own level.
   const rows = [{ key: 'default', name: 'Model default \u00b7 ' + EFFORT_TEXT[def][0], on: followsModel,
-    note: 'Each model\u2019s own level, ' + EFFORT_TEXT[def][0] + ' for ' + name + '. The best value for most work, and it follows you when you switch models.' }]
+    note: name + '\u2019s own level, ' + EFFORT_TEXT[def][0] + '. The best value for most work. A level you pick is kept for this model only.' }]
     .concat(keys.map((k) => ({
       key: k, name: EFFORT_TEXT[k][0], on: !followsModel && k === cur,
       note: EFFORT_TEXT[k][1] + (k === def ? ' This model\u2019s default.' : ''),
     })));
   renderOptionMenu(menu, 'Thinking', rows, async (k) => {
-    S = await window.voxai.saveSettings({ reasoningEffort: k });
+    await saveEffort(id, k);
     $('chipReason').classList.remove('open');
     paintReasonChip();
   });
@@ -5878,8 +5887,9 @@ function renderPkCtl(){
   const spec = reasoningSpecFor(id);
   const keys = spec ? reasoningKeys(spec) : [];
   if (keys.length) {
-    const followsModel = !S.reasoningEffort || S.reasoningEffort === 'default';
-    const cur = resolveReasoning(S.reasoningEffort, spec), def = reasoningDefault(spec);
+    const chosen = effortOf(id);
+    const followsModel = chosen === 'default';
+    const cur = resolveReasoning(chosen, spec), def = reasoningDefault(spec);
     const row = el('div', 'pk-eff');
     row.appendChild(el('span', 'pk-lab', 'Thinking'));
     const seg = el('div', 'pk-seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', 'Thinking');
@@ -5888,8 +5898,8 @@ function renderPkCtl(){
       const b = el('button', 'pk-opt' + (on ? ' on' : ''));
       b.type = 'button'; b.textContent = name;
       b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on));
-      b.title = k === 'default' ? 'This model’s own level (' + EFFORT_TEXT[def][0] + '), and it follows you when you switch models' : EFFORT_TEXT[k][1];
-      b.onclick = async (e) => { e.stopPropagation(); S = await window.voxai.saveSettings({ reasoningEffort: k }); paintReasonChip(); paintModelEff(); renderPkCtl(); };
+      b.title = k === 'default' ? 'This model’s own level (' + EFFORT_TEXT[def][0] + '). Every model uses its own unless you pick one for it.' : EFFORT_TEXT[k][1] + ' Kept for this model only.';
+      b.onclick = async (e) => { e.stopPropagation(); await saveEffort(id, k); paintReasonChip(); paintModelEff(); renderPkCtl(); };
       seg.appendChild(b);
     });
     row.appendChild(seg);

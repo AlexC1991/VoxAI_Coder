@@ -622,6 +622,8 @@ async function* runAgent(opts) {
     reasoningEffort = 'default',
     // The model's catalogue `reasoning` entry (null = cannot reason, undefined = unknown).
     reasoningSpec,
+    // Another model's level and catalogue entry, for workers on other models (tools/spawn.js).
+    reasoningOf = null, reasoningSpecOf = null,
     // 4096 was low enough that a long file write hit finish_reason:'length'
     // mid-generation — which truncates the tool-call arguments JSON and lands on
     // the parse-error path below. Goose sends 393k on the same models. 16k is safe
@@ -1179,7 +1181,7 @@ async function* runAgent(opts) {
       interactive, computerUse,
       runner: (o) => runAgent(o),
       // askPermission: a worker's prompts come to the same place as this run's (spawn.js).
-      agentOpts: { apiKey, host, model, reasoningEffort, reasoningSpec, access, sessionId: session.id, signal, isSubAgent, workdir: session.workdir, visionHelper, checkModel, checkReasoningSpec, cacheTtl, askPermission, checkpointSession: session,
+      agentOpts: { apiKey, host, model, reasoningEffort, reasoningSpec, reasoningOf, reasoningSpecOf, access, sessionId: session.id, signal, isSubAgent, workdir: session.workdir, visionHelper, checkModel, checkReasoningSpec, cacheTtl, askPermission, checkpointSession: session,
         // Team: the coder is the default worker, with room for a real step (a build and its check).
         defaultSubModel: coderModel || subagentModel,
         // Team steps are small (team.js): a coder that ran 170 messages on one step left the planner waiting.

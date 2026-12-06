@@ -131,7 +131,20 @@ function getSettings(redacted = true) {
     // DeepSeek V4.1 Flash: it can see screenshots, and in the one-shot build test it made a
     // working app for ~$0.25 where V4 Flash (text only) made nothing usable.
     openrouterModel: raw.openrouterModel || 'deepseek/deepseek-v4.1-flash',
-    reasoningEffort: normalizeReasoning(raw.reasoningEffort),
+    // Thinking is chosen per model: a model you set no level for uses its own (the catalogue's
+    // default_effort). One level for every model sent High, picked once, to all of them -- on
+    // Gemini 4 Carbon (default Medium) every step waited longer and wrote more thinking. The old
+    // single setting is retired, so every model starts again on its own level.
+    reasoningEffort: 'default',
+    reasoningByModel: (() => {
+      const out = {};
+      const src = raw.reasoningByModel && typeof raw.reasoningByModel === 'object' ? raw.reasoningByModel : {};
+      for (const [id, v] of Object.entries(src)) {
+        const k = normalizeReasoning(v);
+        if (typeof id === 'string' && id && k !== 'default') out[id] = k;
+      }
+      return out;
+    })(),
     // The model menu's Starred tab: ids you starred, newest first.
     starredModels: Array.isArray(raw.starredModels) ? raw.starredModels.filter((x) => typeof x === 'string' && x).slice(0, 60) : [],
     access: raw.access ? (require('../backend/tools/sandbox').normalizeAccess(raw.access)) : 'test',
@@ -653,6 +666,10 @@ function subagentTimeoutToMs(raw) {
  * The model's catalogue `reasoning` entry: the entry, null when the catalogue lists the
  * model without one (it cannot reason), undefined when the model is not in the cache.
  */
+/** The thinking level for a model: the one you chose for it, else 'default' (its own level). */
+function effortFor(s, modelId) {
+  return (s && s.reasoningByModel && s.reasoningByModel[modelId]) || 'default';
+}
 function modelReasoning(modelId) {
   const cap = modelCapCache.byId.get(modelId);
   if (!cap) return undefined;
@@ -1873,7 +1890,9 @@ app.whenReady().then(() => {
           apiKey: s.openrouterKey, host: s.openrouterHost, model: sess.model || s.openrouterModel,
           // /review: looking only. Ask-first, and no tool that writes (a shell command that is only
           // looking, like git diff, still runs without asking).
-          reasoningEffort: s.reasoningEffort, access: readOnly ? 'ask' : s.access, planMode: s.planMode,
+          reasoningEffort: effortFor(s, sess.model || s.openrouterModel), access: readOnly ? 'ask' : s.access, planMode: s.planMode,
+          // A worker on another model (Team's coder, a sub-agent) gets that model's own level and options.
+          reasoningOf: (id) => effortFor(s, id), reasoningSpecOf: (id) => modelReasoning(id),
           ...(readOnly ? { allowTools: require('../backend/tools/spawn').READ_TOOLS.concat(['shell']) } : {}),
           signal: ctl.signal, askPermission, userInput: askUserInput,
           checkSteer: steerTake,

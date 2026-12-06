@@ -130,7 +130,23 @@ const textOf = (m) => (typeof m.content === 'string' ? m.content : (m.content ||
     const OR = require(path.join(ROOT, 'src/backend/providers/openrouter.js'));
     check('a helper runs at the model\'s default at most; a lower choice carries over',
       OR.helperEffort('high') === 'default' && OR.helperEffort('max') === 'default' && OR.helperEffort('xhigh') === 'default' && OR.helperEffort('low') === 'low' && OR.helperEffort('default') === 'default' && OR.helperEffort('none') === 'none', [OR.helperEffort('high'), OR.helperEffort('low')]);
-    check('sub-agents get the helper level, not the session\'s', fs.readFileSync(path.join(ROOT, 'src/backend/tools/spawn.js'), 'utf8').includes("reasoningEffort: require('../providers/openrouter').helperEffort(agentOpts.reasoningEffort),"), 'inherits');
+    {
+      // Sub-agents: never a dear level (helperEffort); on another model, THAT model's level and
+      // catalogue entry (levels are kept per model), not the session's.
+      const { makeSpawnTool } = require(path.join(ROOT, 'src/backend/tools/spawn.js'));
+      const SD = fs.mkdtempSync(path.join(os.tmpdir(), 'vox-subeff-'));
+      let got = null;
+      const runner = (opts) => { got = opts; return (async function* () { yield { type: 'done', content: 'ok' }; })(); };
+      const specs = { 'm': { supported_efforts: ['low', 'high'] }, 'other/coder': { supported_efforts: ['low', 'medium', 'high'], default_effort: 'medium' } };
+      const tool = makeSpawnTool({ runner, userData: SD, emit: () => {}, agentOpts: { workdir: SD, sessionId: 'p2', model: 'm', access: 'full',
+        reasoningEffort: 'high', reasoningSpec: specs.m, reasoningOf: (id) => ({ 'other/coder': 'low' })[id] || 'default', reasoningSpecOf: (id) => specs[id] } });
+      await tool.run('spawn_agent', { task: 'look' }, { workdir: SD, session: { id: 'p2' } });
+      const same = got;
+      await tool.run('spawn_agent', { task: 'look', model: 'other/coder' }, { workdir: SD, session: { id: 'p2' } });
+      check('sub-agents get the helper level, not the session\'s (High comes down to the default)', same && same.reasoningEffort === 'default' && same.reasoningSpec === specs.m, same && same.reasoningEffort);
+      check('a worker on another model gets that model\'s own level and catalogue entry', got && got.model === 'other/coder' && got.reasoningEffort === 'low' && got.reasoningSpec === specs['other/coder'], got && [got.reasoningEffort, got.reasoningSpec]);
+      fs.rmSync(SD, { recursive: true, force: true });
+    }
     // The screenshot describer asks for low thinking, so a 900-token answer is not thought away.
     let sent = null;
     global.fetch = async (_u, opts) => { sent = JSON.parse(opts.body); return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'a page' } }], usage: {} }), text: async () => JSON.stringify({ choices: [{ message: { content: 'a page' } }], usage: {} }) }; };
