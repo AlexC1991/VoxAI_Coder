@@ -132,6 +132,8 @@ function getSettings(redacted = true) {
     // working app for ~$0.25 where V4 Flash (text only) made nothing usable.
     openrouterModel: raw.openrouterModel || 'deepseek/deepseek-v4.1-flash',
     reasoningEffort: normalizeReasoning(raw.reasoningEffort),
+    // The model menu's Starred tab: ids you starred, newest first.
+    starredModels: Array.isArray(raw.starredModels) ? raw.starredModels.filter((x) => typeof x === 'string' && x).slice(0, 60) : [],
     access: raw.access ? (require('../backend/tools/sandbox').normalizeAccess(raw.access)) : 'test',
     planMode: raw.planMode === true || raw.planMode === 'true',
     workingDir: raw.workingDir || os.homedir(),

@@ -16,6 +16,8 @@
  *   [7] helpers stopped at their limits with no warning, and their report said nothing they found
  *   [8] facelift: a fork did not know which session it came from, so the list could not file it
  *       under its original and its thread could not say it was a copy
+ *   [9] facelift: the model menu, mid-run buttons, Build / Plan, message bar, Settings groups,
+ *       Changes beside the chat, the outlined pane
  */
 const fs = require('fs');
 const path = require('path');
@@ -135,6 +137,27 @@ async function forkSaveTests() {
   check('a fork whose original is gone is a plain row', out.find((x) => x.id === 'e')._depth === 0, 'depth');
 }
 
+function faceliftTests() {
+  console.log('\n[9] facelift: the rest of the screens');
+  const HTML = read('src/renderer/index.html');
+  const MAIN = read('src/main/main.js');
+  check('starred models are kept in settings', MAIN.includes('starredModels: Array.isArray(raw.starredModels)'), 'settings');
+  check('the model menu has Recent, Starred, On this PC and Providers', HTML.includes("const PK_TABS = [['recent', 'Recent'], ['starred', 'Starred'], ['local', 'On this PC'], ['providers', 'Providers']];"), 'tabs');
+  check('thinking and Team are set under the model list', HTML.includes('<span class="pk-ctl" id="pkCtl"></span>') && HTML.includes('function renderPkCtl(){') && HTML.includes('  renderPkCtl();\n}'), 'ctl');
+  check('the model chip says the thinking level', HTML.includes('id="chipModelEff"') && HTML.includes('  paintReasonChip();\n  paintModelEff();'), 'chip');
+  check('mid-run, Queue and Steer now show only with something typed', HTML.includes("const mid = busy && hasText && !(v && (v.perm || v.pendingAsk));"), 'mid');
+  check('Steer now queues first, so the message survives a run that ends first', /async function steerFromBox\(\)\{[\s\S]{0,300}await send\(\);[\s\S]{0,120}await steerQueuedNow\(v, q\[q\.length - 1\]\);/.test(HTML), 'steer');
+  check('Plan is still a switch, now read as Build / Plan', /id="chipPlan"[^>]*role="switch"[^>]*aria-label="Plan mode"[^>]*><span class="ps-o ps-build"/.test(HTML), 'plan');
+  check('your messages have Fork and Copy in one bar', HTML.includes("acts.appendChild(fk); acts.appendChild(cp);"), 'acts');
+  check('Settings groups its sections', (HTML.match(/<div class="set-grp">/g) || []).length === 3, 'groups');
+  check('Changes docks beside the chat, but not side by side', HTML.includes("const dock = name === 'diff' && !document.documentElement.dataset.split && !PANE;") && HTML.includes('id="rvBack"'), 'dock');
+  check('the active pane is outlined', HTML.includes('html[data-split].pane-on #screen-work,.pane-mode.pane-on #screen-work{box-shadow:inset 0 0 0 1.5px var(--gold)'), 'outline');
+  // every id the page wires at load exists once (a removed button broke the page silently before)
+  for (const id of ['rvBack', 'btnQueue', 'btnSteerNow', 'chipReason', 'chipModelEff', 'pkCtl', 'termTabs', 'ppUsing', 'newSessProjects']) {
+    check('#' + id + ' is in the page once', (HTML.match(new RegExp('id="' + id + '"', 'g')) || []).length === 1, id);
+  }
+}
+
 function chatTests() {
   console.log('\n[5] the chat page');
   const HTML = read('src/renderer/index.html');
@@ -208,6 +231,7 @@ function helperTests() {
   await budgetTests();
   forkTests();
   await forkSaveTests();
+  faceliftTests();
   chatTests();
   splitTests();
   helperTests();

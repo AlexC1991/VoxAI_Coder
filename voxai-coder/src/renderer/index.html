@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-1sdGujeyFRejw7tbuf7NdDTZRRJOV5zksx/bEDCgh/U='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-kckC5g6Qf0c4gKU58bvbs/9ubqE6hiAGlI1YTm7psgw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VoxAI Coder</title>
@@ -1737,6 +1737,75 @@ html[data-split].pane-on .work .workhead,.pane-mode.pane-on .workhead{box-shadow
 .ns-t i{font:normal 11px "Sometype Mono",monospace;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
 .ns-proj em{flex:none;font:normal 11.5px "Sometype Mono",monospace;color:var(--sub)}
 #newSessModalBg .btn{border-radius:999px;padding:6px 14px}
+/* model menu: tabs, a star per model, and thinking + Team underneath */
+.menu.pk{width:360px;border-radius:16px}
+.mp-tabs{display:flex;gap:2px;padding:3px;margin:2px 2px 6px;border-radius:999px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--edge)}
+.mp-tab{flex:1;height:26px;border:0;border-radius:999px;background:none;color:var(--sub);font:12.5px Chivo,sans-serif;cursor:pointer;white-space:nowrap}
+.mp-tab:hover{color:var(--ink)}
+.mp-tab.on{background:var(--sel);color:var(--ink)}
+.mp-row{border-radius:8px}
+.mp-star{flex:none;display:grid;place-items:center;width:22px;height:22px;margin-left:2px;border:0;border-radius:6px;background:none;color:var(--faint);cursor:pointer;opacity:0}
+.mp-star svg{fill:none}
+.mp-row:hover .mp-star,.mp-row.hot .mp-star,.mp-star.on,.mp-star:focus-visible{opacity:1}
+.mp-star:hover{color:var(--gold);background:var(--panel)}
+.mp-star.on{color:var(--gold)}
+.mp-star.on svg{fill:currentColor}
+.pk-ctl{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-top:1px solid var(--edge);flex:none}
+.pk-ctl[hidden]{display:none}
+.pk-eff{display:flex;flex-direction:column;align-items:stretch;gap:5px}
+.pk-lab{flex:none;font-size:12px;color:var(--sub)}
+.pk-seg{flex:1;display:flex;gap:2px;padding:2px;border-radius:999px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--edge);overflow-x:auto;scrollbar-width:none}
+.pk-opt{flex:1 1 auto;height:24px;padding:0 6px;border:0;border-radius:999px;background:none;color:var(--sub);font:12px Chivo,sans-serif;cursor:pointer;white-space:nowrap}
+.pk-opt:hover{color:var(--ink)}
+.pk-opt.on{background:var(--gold);color:var(--on-gold);font-weight:700}
+.pk-team{display:flex;align-items:center;gap:10px;width:100%;padding:5px 2px;border:0;background:none;color:var(--mut);cursor:pointer;text-align:left;font:inherit}
+.pk-tt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.pk-tt b{font:600 12.5px Chivo,sans-serif;color:var(--ink)}
+.pk-tt i{font:normal 11.5px Chivo,sans-serif;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-sw{flex:none;width:30px;height:17px;border-radius:999px;background:var(--edge2);position:relative;transition:background .15s}
+.pk-sw i{position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:var(--mut);transition:left .15s,background .15s}
+.pk-team.on .pk-sw{background:var(--gold)}
+.pk-team.on .pk-sw i{left:15px;background:var(--on-gold)}
+/* the thinking level rides on the model chip; its own chip stays in the page for the code, out of sight */
+#chipReason{display:none!important}
+.cm-eff{flex:none;color:var(--sub);white-space:nowrap}
+.cm-eff:empty{display:none}
+.cm-eff.dear{color:var(--gold)}
+/* mid-run, with something typed: Queue it or Steer now */
+.run-btn{flex:none;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:0;border-radius:999px;background:transparent;box-shadow:inset 0 0 0 1px var(--edge2);color:var(--mut);font:13px Chivo,sans-serif;cursor:pointer;white-space:nowrap}
+.run-btn[hidden]{display:none}
+.composer-row.mid .cm-eff,.composer-row.mid #ctxMeter{display:none}
+.run-btn:hover{background:var(--sel);color:var(--ink)}
+.run-btn kbd{font:10.5px "Sometype Mono",monospace;color:var(--faint)}
+.run-btn.steer{box-shadow:inset 0 0 0 1px var(--goldedge);color:var(--gold)}
+.run-btn.steer:hover{background:color-mix(in srgb,var(--gold) 10%,transparent)}
+/* Build / Plan: one control, two sides; the lit side is what the next message does */
+.plan-sw{gap:0;padding:2px}
+.plan-sw .ps-o{padding:4px 10px;border-radius:999px;font-size:12.5px;color:var(--sub);transition:background .15s,color .15s}
+.plan-sw[aria-checked="false"] .ps-build,.plan-sw[aria-checked="true"] .ps-plan{background:var(--sel);color:var(--ink)}
+.plan-sw[aria-checked="true"] .ps-plan{background:var(--gold);color:var(--on-gold);font-weight:700}
+.plan-sw[aria-checked="true"]{background:transparent}
+@container (max-width:600px){ .composer-row .plan-sw .ps-o{font-size:0;padding:0} .composer-row .plan-sw[aria-checked="false"] .ps-build,.composer-row .plan-sw[aria-checked="true"] .ps-plan{font-size:12px;padding:4px 9px} }
+/* your message's actions: one small bar under it */
+.user .u-acts{position:absolute;right:calc(100% + 6px);bottom:2px;display:flex;gap:2px;padding:2px;border-radius:999px;background:var(--panel2);box-shadow:inset 0 0 0 1px var(--edge2);opacity:0;pointer-events:none;transition:opacity .12s;z-index:2}
+.user:hover .u-acts,.user .u-acts:focus-within{opacity:1;pointer-events:auto}
+.user .u-acts .u-fork{position:static;opacity:1;pointer-events:auto;height:24px;border:0;border-radius:999px;background:none}
+.user .u-acts .u-fork:hover{background:var(--sel)}
+.u-copy{height:24px;padding:0 10px;border:0;border-radius:999px;background:none;color:var(--dim);font:12px Chivo,sans-serif;cursor:pointer}
+.u-copy:hover{background:var(--sel);color:var(--ink)}
+.user.steer .u-acts{display:none}
+/* Settings: sections in three groups */
+.set-grp{padding:14px 10px 4px;font:600 10.5px "Sometype Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.set-nav h2 + .set-grp{padding-top:2px}
+.set-nav button{border-radius:9px}
+/* Changes, docked beside the chat */
+#screen-diff.docked{flex:0 0 46%;max-width:760px;min-width:420px;border-left:1px solid var(--edge);background:var(--panel)}
+#screen-diff.docked .filelist{width:200px}
+.rv-close{flex:none;display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:8px;background:none;color:var(--sub);cursor:pointer}
+.rv-close:hover{background:var(--sel);color:var(--ink)}
+/* side by side: the pane your typing goes to is outlined in gold */
+html[data-split].pane-on .work .workhead,.pane-mode.pane-on .workhead{box-shadow:none}
+html[data-split].pane-on #screen-work,.pane-mode.pane-on #screen-work{box-shadow:inset 0 0 0 1.5px var(--gold);border-radius:12px}
 </style>
 <script src="appearance.js"></script>
 </head>
@@ -1845,18 +1914,21 @@ html[data-split].pane-on .work .workhead,.pane-mode.pane-on .workhead{box-shadow
             <button class="cmpbtn" id="btnAttach" title="Attach pictures or files"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg></button>
             <button class="cmpbtn" id="btnMic" title="Voice to text"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 12a7 7 0 0 0 14 0"></path><line x1="12" y1="19" x2="12" y2="21"></line></svg></button>
             <span class="vdiv"></span>
-            <span class="chip" id="chipModel"><b id="chipModelVal"></b><svg class="cv" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 15 12 9 18 15"></polyline></svg>
+            <span class="chip" id="chipModel"><b id="chipModelVal"></b><span class="cm-eff" id="chipModelEff"></span><svg class="cv" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 15 12 9 18 15"></polyline></svg>
               <span class="menu pk" id="menuModel">
                 <label class="pk-search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16" y2="16"></line></svg><input id="modelSearch" placeholder="Search models" autocomplete="off" aria-label="Search models"></label>
                 <span class="pk-body" id="modelMenuList"></span>
+                <span class="pk-ctl" id="pkCtl"></span>
                 <span class="pk-foot" id="modelMenuFoot" aria-live="polite"><span class="fid" id="pkId"></span></span>
               </span></span>
             <span class="chip" id="chipTeam" hidden title="Team: this model plans and reviews; a cheaper model writes the code"><svg class="gl" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="3"></circle><circle cx="16" cy="10" r="2.5"></circle><path d="M3 20c0-3 2.5-5 5-5s5 2 5 5"></path><path d="M13 19c.3-2.3 1.6-4 3-4 1.8 0 3.5 1.7 3.5 4"></path></svg><b id="chipTeamVal">Team</b><svg class="cv" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
             <span class="chip" id="chipReason"><svg class="gl" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 12h3l2-5 3 10 2-5h6"></path></svg><b id="chipReasonVal">Model default</b><svg class="cv" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg><span class="menu op" id="menuReason"></span></span>
             <span class="chip" id="chipAccess"><svg class="gl" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg><b id="chipAccessVal">Ask first</b><svg class="cv" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg><span class="menu op" id="menuAccess"></span></span>
-            <button class="plan-sw" id="chipPlan" type="button" role="switch" aria-checked="false" title="Plan mode: explore first, present a plan, get approval before changing anything"><i></i>Plan</button>
+            <button class="plan-sw" id="chipPlan" type="button" role="switch" aria-checked="false" aria-label="Plan mode" title="Plan mode: explore first, present a plan, get approval before changing anything"><span class="ps-o ps-build" aria-hidden="true">Build</span><span class="ps-o ps-plan" aria-hidden="true">Plan</span></button>
             <span class="cr-sp"></span>
             <span class="ctxm" id="ctxMeter" hidden><svg viewBox="0 0 20 20" width="18" height="18"><circle class="trk" cx="10" cy="10" r="7.5"></circle><circle class="val" id="ctxMeterVal" cx="10" cy="10" r="7.5" stroke-dasharray="47.12" stroke-dashoffset="47.12"></circle></svg><span id="ctxMeterPct"></span></span>
+            <button class="run-btn" id="btnQueue" type="button" hidden title="Send it after this run (Enter)">Queue<kbd>↵</kbd></button>
+            <button class="run-btn steer" id="btnSteerNow" type="button" hidden title="Tell the agent now, while it works">Steer now</button>
             <button class="send" id="btnSend" title="Send" disabled>
   <svg class="ico-send" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="6"></line><polyline points="6 12 12 6 18 12"></polyline></svg>
   <svg class="ico-stop" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"></rect></svg>
@@ -1920,7 +1992,7 @@ html[data-split].pane-on .work .workhead,.pane-mode.pane-on .workhead{box-shadow
       </div></div>
     </div>
     <div class="work" id="screen-diff" style="display:none">
-      <div class="workhead"><button type="button" class="btn ghost rv-back" id="rvBack">‹ Chat</button><span class="t">Review changes</span><span class="sub" id="rvSub"></span><span class="wh-sp"></span><button type="button" class="btn ghost" id="rvRefresh">Refresh</button></div>
+      <div class="workhead"><span class="t">Changes</span><span class="sub" id="rvSub"></span><span class="wh-sp"></span><button type="button" class="btn ghost" id="rvRefresh">Refresh</button><button type="button" class="rv-close" id="rvBack" title="Close the changes" aria-label="Close the changes"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <div class="diffwrap"><div class="filelist" id="fileList"></div><div class="hunks" id="hunks"><div class="msg" style="color:var(--dim)">Loading the changes…</div></div></div>
       <div class="rv-ship" id="rvShip">
         <div class="rv-row"><span id="rvCount" class="rv-count"></span><span class="wh-sp"></span><button type="button" class="btn ghost" id="rvSendComments" disabled>Send comments to the agent</button></div>
@@ -1964,19 +2036,22 @@ html[data-split].pane-on .work .workhead,.pane-mode.pane-on .workhead{box-shadow
 <div class="modal-bg" id="modalBg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
   <nav class="set-nav" aria-label="Settings sections">
     <h2 id="setTitle">Settings</h2>
+    <div class="set-grp">You</div>
     <button type="button" data-set="account" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>Account</button>
     <button type="button" data-set="spend"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.8 0-3 .9-3 2.1 0 2.9 6 1.4 6 4.3 0 1.2-1.2 2.1-3 2.1-1.4 0-2.6-.6-3-1.6M12 6v2M12 16v2"/></svg>Spending</button>
     <button type="button" data-set="look"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/></svg>Appearance</button>
-    <button type="button" data-set="web"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16" y2="16"/></svg>Web search</button>
-    <button type="button" data-set="cu"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M10 8.5l4.5 1.6-2 .8-.8 2z"/></svg>Computer use</button>
     <button type="button" data-set="notify"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Notifications</button>
+    <button type="button" data-set="keys"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Keyboard</button>
+    <div class="set-grp">The agent</div>
     <button type="button" data-set="subs"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="8.5" y="14" width="7" height="7" rx="1.5"/></svg>Sub-agents</button>
     <button type="button" data-set="local"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Local models</button>
     <button type="button" data-set="ctx"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/></svg>Context</button>
     <button type="button" data-set="memory"><svg viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-3 3v1a3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V4.5A2.5 2.5 0 0 0 9 4zM15 4a3 3 0 0 1 3 3v1a3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/></svg>Memory</button>
     <button type="button" data-set="skills"><svg viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7h6M9 10.5h4"/></svg>Skills</button>
+    <div class="set-grp">Tools</div>
+    <button type="button" data-set="web"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16" y2="16"/></svg>Web search</button>
+    <button type="button" data-set="cu"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M10 8.5l4.5 1.6-2 .8-.8 2z"/></svg>Computer use</button>
     <button type="button" data-set="mcp"><svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>Apps (MCP)</button>
-    <button type="button" data-set="keys"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Keyboard</button>
     <div class="set-foot">Changes save as you go.<br><span id="setVersion">VoxAI Coder</span></div>
   </nav>
   <div class="set-main">
@@ -2284,6 +2359,16 @@ function tidyPaths(t){
  * this one into the run now", and the message still goes out normally at the drain if the run
  * ends before the agent reads it.
  */
+/** "Steer now" from the box: queued like any message mid-run, then steered at once, so a run that
+ *  ends before it reads the note still gets the message afterwards. */
+async function steerFromBox(){
+  const v = actView();
+  if (!v || !v.busy) return send();
+  const before = (v.queue || []).length;
+  await send();
+  const q = v.queue || [];
+  if (q.length > before) await steerQueuedNow(v, q[q.length - 1]);
+}
 async function steerQueuedNow(v, item) {
   if (!v || !item) return false;
   const text = String(item.text || '').trim();
@@ -3496,7 +3581,15 @@ function addUser(text, attachParts){
   fk.type = 'button';
   fk.title = 'Fork from here: a new session with everything before this message, and the message back in the box to change. This one stays as it is.';
   fk.onclick = (e) => { e.stopPropagation(); forkFrom(u, t.textContent); };
-  u.appendChild(fk);
+  // With Copy beside it, in one small bar under the message (shown on hover or keyboard focus).
+  const cp = el('button', 'u-copy', 'Copy');
+  cp.type = 'button';
+  cp.title = 'Copy this message';
+  cp.onclick = (e) => { e.stopPropagation(); navigator.clipboard.writeText(t.textContent || '').then(() => toast('Copied.')).catch(() => toast('Could not copy it.')); };
+  const acts = el('div', 'u-acts');
+  acts.setAttribute('role', 'toolbar'); acts.setAttribute('aria-label', 'Message actions');
+  acts.appendChild(fk); acts.appendChild(cp);
+  u.appendChild(acts);
   const r = RR(); if(r){ r.appendChild(u); followThread(true); }
   return u;
 }
@@ -5182,7 +5275,15 @@ function renderTodos(todos){
 
 // screens
 document.querySelectorAll('[data-screen]').forEach(b=>b.onclick=()=>go(b.dataset.screen));
-function go(name){ ['work','launcher','diff'].forEach(k=>{ const el = $('screen-'+k); if (el) el.style.display = k===name?'flex':'none'; }); document.querySelectorAll('[data-screen]').forEach(b=>b.classList.toggle('active', b.dataset.screen===name)); }
+function go(name){
+  // Changes opens beside the chat, as a panel on the right; side by side it still takes the screen
+  // (the panes leave no room for another column).
+  const dock = name === 'diff' && !document.documentElement.dataset.split && !PANE;
+  ['work','launcher','diff'].forEach(k=>{ const el = $('screen-'+k); if (el) el.style.display = (k===name || (dock && k==='work'))?'flex':'none'; });
+  const d = $('screen-diff'); if (d) d.classList.toggle('docked', dock);
+  const rb = $('btnReview'); if (rb) rb.classList.toggle('on', name === 'diff');
+  document.querySelectorAll('[data-screen]').forEach(b=>b.classList.toggle('active', b.dataset.screen===name));
+}
 $('btnNew').onclick=()=>{ openNewSess(); };
 $('btnOpenFolder').onclick=pickDir; $('btnEmpty').onclick=()=>go('work');
 async function pickDir(){ const d = await window.voxai.openDir(); if(d){ S.workingDir=d; await window.voxai.saveSettings({workingDir:d}); $('sessSub').textContent=d; } }
@@ -5318,6 +5419,14 @@ function paintReasonChip(){
   const dear = ord.indexOf(lvl) > ord.indexOf(def) && ord.indexOf(def) >= 0;
   c.classList.toggle('dear', dear);
   c.title = dear ? EFFORT_TEXT[lvl][0] + ' is above ' + modelLabel(activeModel()) + '\u2019s own level (' + EFFORT_TEXT[def][0] + '), so each step costs more. Model default is the cheaper everyday choice.' : 'How long the model thinks before acting';
+}
+/** The thinking level, on the model chip ("GPT-6 Luna · High"); set in the model menu. */
+function paintModelEff(){
+  const e = $('chipModelEff'), c = $('chipReason'); if (!e || !c) return;
+  const t = c.hidden ? '' : ($('chipReasonVal').textContent || '');
+  e.textContent = t && t !== 'Model default' ? '· ' + t : '';
+  e.classList.toggle('dear', c.classList.contains('dear'));
+  e.title = c.title || '';
 }
 function renderReasonMenu(){
   const menu = $('menuReason'); if (!menu) return;
@@ -5503,6 +5612,7 @@ function refreshChips(){
   $('chipModel').title = activeModel() || '';
   try { paintTeamChip(); paintShareBadge(); } catch {}
   paintReasonChip();
+  paintModelEff();
   $('chipAccessVal').textContent = ACCESS_LABELS[S.access] || ACCESS_LABELS.ask;
   const pl = $('chipPlan'); if (pl) pl.setAttribute('aria-checked', String(!!S.planMode));
 }
@@ -5711,6 +5821,59 @@ function learnProviders(models){
   MODEL_SLUG_PROV = map;
 }
 let PK_VIEW = 'home';
+// The model menu's tab: recent, starred, local (on this PC) or providers. Kept between openings.
+let PK_TAB = 'recent';
+const PK_TABS = [['recent', 'Recent'], ['starred', 'Starred'], ['local', 'On this PC'], ['providers', 'Providers']];
+const isStarred = (id) => !!(S && Array.isArray(S.starredModels) && S.starredModels.includes(id));
+async function toggleStar(id){
+  const cur = (S && Array.isArray(S.starredModels)) ? S.starredModels.slice() : [];
+  const next = cur.includes(id) ? cur.filter((x) => x !== id) : [id].concat(cur);
+  try { S = await window.voxai.saveSettings({ starredModels: next }); } catch (e) { toast(String(e && e.message || e)); }
+  renderModelMenu();
+}
+/** Under the list: how hard the model thinks, and Team, so both are set where the model is. */
+function renderPkCtl(){
+  const box = $('pkCtl'); if (!box) return;
+  box.innerHTML = '';
+  if (PK_FOR === 'coder') { box.hidden = true; return; }
+  const id = activeModel();
+  const spec = reasoningSpecFor(id);
+  const keys = spec ? reasoningKeys(spec) : [];
+  if (keys.length) {
+    const followsModel = !S.reasoningEffort || S.reasoningEffort === 'default';
+    const cur = resolveReasoning(S.reasoningEffort, spec), def = reasoningDefault(spec);
+    const row = el('div', 'pk-eff');
+    row.appendChild(el('span', 'pk-lab', 'Thinking'));
+    const seg = el('div', 'pk-seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', 'Thinking');
+    [['default', 'Auto']].concat(keys.map((k) => [k, ({ xhigh: 'X-high', minimal: 'Min' })[k] || EFFORT_TEXT[k][0]])).forEach(([k, name]) => {
+      const on = k === 'default' ? followsModel : (!followsModel && k === cur);
+      const b = el('button', 'pk-opt' + (on ? ' on' : ''));
+      b.type = 'button'; b.textContent = name;
+      b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on));
+      b.title = k === 'default' ? 'This model’s own level (' + EFFORT_TEXT[def][0] + '), and it follows you when you switch models' : EFFORT_TEXT[k][1];
+      b.onclick = async (e) => { e.stopPropagation(); S = await window.voxai.saveSettings({ reasoningEffort: k }); paintReasonChip(); paintModelEff(); renderPkCtl(); };
+      seg.appendChild(b);
+    });
+    row.appendChild(seg);
+    box.appendChild(row);
+  }
+  const v = actView();
+  if (v && activeId) {
+    const on = !!v.coderModel;
+    const t = el('button', 'pk-team' + (on ? ' on' : ''));
+    t.type = 'button'; t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', String(on));
+    t.innerHTML = '<span class="pk-tt"><b>Team</b><i></i></span><span class="pk-sw"><i></i></span>';
+    t.querySelector('.pk-tt i').textContent = on ? modelLabel(v.coderModel) + ' writes the code' : 'A cheaper model writes the code; this one plans and checks';
+    t.onclick = async (e) => {
+      e.stopPropagation();
+      if (on) await setCoder('');
+      else { const ok = teamCoders(); const pick = ok.includes(TEAM_PROVEN) ? TEAM_PROVEN : ok[0]; if (!pick) { toast('No model under $' + TEAM_MAX_PER_M + ' per 1M can write the code yet.'); return; } await setCoder(pick); }
+      renderPkCtl();
+    };
+    box.appendChild(t);
+  }
+  box.hidden = !box.children.length;
+}
 let PK_BROWSE = null;   // ids in the everyday list, worked out once per catalogue load
 function pkFoot(id){
   const m = modelEntry(id);
@@ -5741,6 +5904,7 @@ function openPicker(chip, mode){
   const m = $('menuModel');
   if (m && m.parentNode !== chip) chip.appendChild(m);
   PK_VIEW = 'home';
+  if (mode === 'coder') PK_TAB = 'recent';
   const si = $('modelSearch'); si.value = '';
   si.placeholder = mode === 'coder' ? 'Search coders under $' + TEAM_MAX_PER_M : 'Search models';
   renderModelMenu();
@@ -5783,6 +5947,14 @@ function renderModelMenu(){
       r.style.opacity = '.55';
       const b = el('span', 'shr', 'refused'); b.title = no.replace(/ Other models may still work.*$/, ''); r.querySelector('.nm').after(b);
     }
+    if (!forCoder) {
+      const st = el('button', 'mp-star' + (isStarred(m.id) ? ' on' : ''), '<svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>');
+      st.type = 'button';
+      st.title = isStarred(m.id) ? 'Remove from Starred' : 'Add to Starred';
+      st.setAttribute('aria-label', st.title);
+      st.onclick = (e) => { e.stopPropagation(); toggleStar(m.id); };
+      r.appendChild(st);
+    }
     r.onmouseenter = () => { box.querySelectorAll('.hot').forEach((x) => x.classList.remove('hot')); r.classList.add('hot'); pkFoot(m.id); };
     r.onclick = async (e) => { e.stopPropagation(); await pick(m.id); };
     return r;
@@ -5806,6 +5978,24 @@ function renderModelMenu(){
     box.appendChild(all);
     [TEAM_PROVEN, bestLocalCoder(), cur].filter((x, i, a) => x && a.indexOf(x) === i && OK.has(x)).forEach((id) => box.appendChild(rowFor(modelEntry(id))));
   } else {
+    const tabs = el('div', 'mp-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Which models');
+    PK_TABS.forEach(([k, name]) => {
+      const t = el('button', 'mp-tab' + (PK_TAB === k ? ' on' : ''));
+      t.type = 'button'; t.textContent = name; t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', String(PK_TAB === k));
+      t.onclick = (e) => { e.stopPropagation(); PK_TAB = k; renderModelMenu(); box.scrollTop = 0; };
+      tabs.appendChild(t);
+    });
+    box.appendChild(tabs);
+  }
+  if (!q && PK_VIEW === 'home' && !forCoder && PK_TAB === 'starred') {
+    const ids = ((S && S.starredModels) || []).filter((id) => modelEntry(id));
+    ids.forEach((id) => box.appendChild(rowFor(modelEntry(id))));
+    if (!ids.length) box.appendChild(el('div', 'mp-empty', 'Star a model with the star on its row, and it stays here.'));
+  } else if (!q && PK_VIEW === 'home' && !forCoder && PK_TAB === 'local') {
+    const locals = ALL_MODELS.filter((m) => m.local);
+    locals.forEach((m) => box.appendChild(rowFor(m)));
+    if (!locals.length) box.appendChild(el('div', 'mp-empty', 'No models on this PC yet. Add one in Settings › Local models.'));
+  } else if (!q && PK_VIEW === 'home' && !forCoder && PK_TAB === 'recent') {
     // A past session's model that cannot do this job (no tools, gone from the catalogue) is not
     // offered again: picking one only led to "Couldn't send that". The one in use always shows.
     const usable = (id) => id === cur || !ALL_MODELS.length || (() => { const m = modelEntry(id); return !!m && m.tools !== false; })();
@@ -5817,9 +6007,9 @@ function renderModelMenu(){
       else { const r = menuRow(modelLabel(id), id === cur, ''); r.dataset.id = id; r.onmouseenter = () => pkFoot(id); r.onclick = async (e) => { e.stopPropagation(); await pick(id); }; box.appendChild(r); }
     });
   }
-  if (!q && PK_VIEW === 'home') flexRow(box, cur);
-  if (!q && PK_VIEW === 'home') {
-    box.appendChild(el('div', 'mp-sep'));
+  if (!q && PK_VIEW === 'home' && (forCoder || PK_TAB === 'recent')) flexRow(box, cur);
+  if (!q && PK_VIEW === 'home' && (forCoder || PK_TAB === 'providers')) {
+    if (forCoder) box.appendChild(el('div', 'mp-sep'));
     const counts = new Map();
     ALL_MODELS.forEach((m) => { if (PK_BROWSE.has(m.id) && allowed(m)) { const p = describeModel(m).provider; counts.set(p, (counts.get(p) || 0) + 1); } });
     const curProv = modelEntry(cur) ? describeModel(modelEntry(cur)).provider : '';
@@ -5838,6 +6028,7 @@ function renderModelMenu(){
     });
   }
   pkFoot(cur);
+  renderPkCtl();
 }
 /** Arrow keys and Enter in the model search. */
 function pkKey(e){
@@ -7299,6 +7490,8 @@ $('btnSend').onclick = () => {
   send();
 };
 $('prompt').addEventListener('input', updateSendState);
+$('btnQueue').onclick = () => { send(); };
+$('btnSteerNow').onclick = () => { steerFromBox(); };
 $('prompt').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
   const av = actView();
   const busy = !!(av && av.busy);
@@ -8754,6 +8947,12 @@ function updateSendState(){
     // so on the start screen (no session yet, v = null) an empty box had a live Send.
     btn.disabled = !hasText && !queued;
   }
+  // Mid-run, with something typed: queue it for after the run, or steer the run with it now.
+  const mid = busy && hasText && !(v && (v.perm || v.pendingAsk));
+  const bq = $('btnQueue'), bs = $('btnSteerNow');
+  if (bq) bq.hidden = !mid;
+  if (bs) bs.hidden = !mid;
+  const crow = bq && bq.closest('.composer-row'); if (crow) crow.classList.toggle('mid', mid);
   // The keys line says what Enter does right now.
   const keys = $('cmpKeys');
   if (keys) {
@@ -8861,6 +9060,9 @@ async function openReview(){
   if (!v || !v.id) { rvSay('Open a session first: its folder is what gets reviewed.'); return; }
   if (RV.sid !== v.id) { RV.comments = []; RV.pick = new Set(); RV.file = null; RV.lastMsg = ''; $('rvMsg').value = ''; }
   RV.sid = v.id;
+  // One panel on the right at a time: the preview and the terminal step aside for the changes.
+  try { if (window.VOX_PREVIEW && window.VOX_PREVIEW.close) window.VOX_PREVIEW.close(); } catch {}
+  try { const tp = $('termPanel'); if (tp && tp.classList.contains('open')) $('termHide').click(); } catch {}
   go('diff');
   await rvLoad();
 }
@@ -9087,6 +9289,8 @@ async function rvChecks(){
 }
 $('btnReview').onclick = openReview;
 $('rvBack').onclick = () => { clearTimeout(RV.timer); go('work'); };
+// The review button opens the panel, and closes it when it is open.
+$('btnReview').addEventListener('click', (e) => { if ($('screen-diff').style.display !== 'none') { e.stopImmediatePropagation(); $('rvBack').click(); } }, true);
 $('rvRefresh').onclick = () => rvLoad();
 
 // ---- @-mentions: a file or folder named with @ goes with the message (backend/mentions.js) ----

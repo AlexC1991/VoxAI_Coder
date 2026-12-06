@@ -2994,7 +2994,7 @@ async function drain(gen) {
     check('a flex tier is read from the endpoint list ("<provider>/flex" taking tools), and switching on needs one', MF.includes("/\\/flex$/.test(String(e.tag || '')) && e.pricing && (e.supported_parameters || []).includes('tools')")
       && MF.includes("if (on && price && price.flex) f[base] ="), 'endpoints');
     const HF = read('src/renderer/index.html');
-    check('the picker has the switch, prices and the chip follow it, and a saved "(batch)" model moves to its live model', HF.includes("if (!q && PK_VIEW === 'home') flexRow(box, cur);")
+    check('the picker has the switch, prices and the chip follow it, and a saved "(batch)" model moves to its live model', HF.includes("if (!q && PK_VIEW === 'home' && (forCoder || PK_TAB === 'recent')) flexRow(box, cur);")
       && HF.includes("const fx = flexOn(id); if (fx) return { promptCents: fx.promptCents, completionCents: fx.completionCents };")
       && HF.includes("(flexOn(activeModel()) ? ' · flex' : '')") && HF.includes('      fixBatchModels();') && read('src/preload/preload.js').includes("modelFlex: (id) => ipcRenderer.invoke('models:flex', id),"), 'picker');
   }
