@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.89 (2026-12-07)
+
+Statistics: each model's wait, speed, cache and cost, a run journal and Compare. Every model thinks at its own default until you pick a level for it. Team fits the input bar again. No false cache warning after loading tools.
+
 ## 0.2.88 (2026-12-06)
 
 A cleaner look: new sidebar, model menu with stars, Queue and Steer mid-run, docked Changes. Readable answers with clickable files and links. Terminal tabs, forks, short folder paths, many fixes.
