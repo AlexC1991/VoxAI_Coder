@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.88 (2026-12-06)
+
+A cleaner look: new sidebar, model menu with stars, Queue and Steer mid-run, docked Changes. Readable answers with clickable files and links. Terminal tabs, forks, short folder paths, many fixes.
+
 ## 0.2.87 (2026-10-18)
 
 Settings > Appearance: themes, accent colours, text size. Settings > Computer use: on/off switches and a status check. Attachments show as chips and thumbnails. Linux desktop control and preview fixes; Mac groundwork.
