@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-dvlKXhFmjl+hXPAcYks00dw6xVGbKzeO8IAKobjR4nc='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-x/RZd31J67UfgO8QJILM46GoUNF6uT67TteFOyBBl7A='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VoxAI Coder</title>
@@ -1558,6 +1558,9 @@ tests"). Scroll the row instead of breaking words:
 .mp-row.sel{color:var(--ink)}
 .mp-row .ck{width:12px;flex:none;color:var(--gold);font-size:11px;text-align:center}
 .mp-row .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-row .nm.two{display:flex;gap:6px;align-items:baseline}
+.mp-row .nmt{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mp-row .vt{flex:none;color:var(--dim);font-size:.92em}
 #chipReason.dear #chipReasonVal{color:var(--gold)}
 #chipReason.dear .gl{color:var(--gold)}
 .mp-row .pr{font:11.5px "Sometype Mono",monospace;color:var(--sub);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -5805,29 +5808,47 @@ function describeModel(m){
   if (!name.trim()) name = id.split('/').pop() || id;
   return { id, provider, name: name.trim(), latest, snapshot, variant, free };
 }
-/** The ids that make the everyday list: one row per model a person would recognise. */
+/** The ids that make the list: every model you can talk to. Batch variants stay out: OpenRouter
+ * answers them only within 24 hours, so they fail in chat (see 0.2.83). Dated versions, TEE
+ * variants and models that share a name used to be left out too, so only search found
+ * DeepSeek V4.1 Flash 1214 and 1017 -- each is a model of its own; modelTag tells them apart. */
 function browseModelIds(models){
-  const all = (models || []).map(describeModel);
-  const hidden = new Set();
+  const all = (models || []).map(describeModel).filter((r) => r.variant !== 'batch');
+  const key = (r, t) => r.provider + '|' + r.name + '|' + t;
+  const count = (f) => { const c = new Map(); for (const r of all) { const k = f(r); c.set(k, (c.get(k) || 0) + 1); } return c; };
+  const byName = count((r) => key(r, ''));
+  const tag = new Map();
   for (const r of all) {
-    if (r.variant && r.variant !== 'free') hidden.add(r.id);
-    if (r.snapshot && all.some((o) => o !== r && o.provider === r.provider && o.name === r.name && !o.snapshot)) hidden.add(r.id);
+    const t = [];
+    if (r.snapshot) t.push(r.snapshot);
+    if (r.variant && r.variant !== 'free') t.push(r.variant === 'tee' ? 'TEE' : r.variant);
+    if (!t.length && byName.get(key(r, '')) > 1) {
+      if (r.free) t.push('free');
+      else if (r.latest) t.push('latest');
+      else {
+        // What the id adds to the name: "gpt-4o-2024-11-20" under "GPT-4o" reads "2024-11-20".
+        const slug = r.name.toLowerCase().replace(/\s+/g, '-');
+        const tail = r.id.replace(/^~/, '').split('/').pop().replace(/:.*$/, '');
+        const extra = tail.startsWith(slug) ? tail.slice(slug.length).replace(/^[-_.]+/, '') : tail;
+        if (extra) t.push(extra);
+      }
+    }
+    tag.set(r.id, t.join(' '));
   }
-  const byName = new Map();
-  for (const r of all) {
-    if (hidden.has(r.id)) continue;
-    const k = r.provider + '|' + r.name + '|' + (r.free ? 'free' : '');
-    const cur = byName.get(k);
-    if (!cur) { byName.set(k, r); continue; }
-    const better = (r.latest && !cur.latest) || (!r.snapshot && cur.snapshot) ? r : cur;
-    hidden.add((better === r ? cur : r).id);
-    byName.set(k, better);
-  }
-  return new Set(all.filter((r) => !hidden.has(r.id)).map((r) => r.id));
+  // Two rows still alike (two "latest" aliases, say): fall back to the id itself.
+  const after = count((r) => key(r, tag.get(r.id)));
+  for (const r of all) if (after.get(key(r, tag.get(r.id))) > 1) tag.set(r.id, r.id.replace(/^~/, '').split('/').pop());
+  MODEL_TAGS = tag;
+  return new Set(all.map((r) => r.id));
+}
+let MODEL_TAGS = null;   // id -> what sets it apart from models of the same name
+/** What sets this model apart from others of the same name: its date, TEE, "free" or "latest". */
+function modelTag(m){
+  return (MODEL_TAGS && MODEL_TAGS.get(String((m && m.id) || ''))) || '';
 }
 function modelLabel(id){
   const m = modelEntry(id);
-  if (m) return describeModel(m).name;
+  if (m) { if (!PK_BROWSE && ALL_MODELS.length) PK_BROWSE = browseModelIds(ALL_MODELS); const t = modelTag(m); return describeModel(m).name + (t ? ' ' + t : ''); }
   // Not in the catalogue (yet): the id without its plumbing.
   return String(id || '').replace(/^~/, '').split('/').pop().replace(/-latest$/, '').replace(/:.*$/, '') || 'Choose a model';
 }
@@ -5978,11 +5999,12 @@ function renderModelMenu(){
   if (!PK_BROWSE) PK_BROWSE = browseModelIds(ALL_MODELS);
   const rowFor = (m) => {
     const d = describeModel(m);
-    // Only search reaches the variants left out of the list; name what makes each one
-    // different, or "Claude Sonnet 5" and its batch variant read as the same row.
-    const extra = PK_BROWSE.has(m.id) ? '' : (d.variant && d.variant !== 'free' ? d.variant : d.snapshot);
-    const r = menuRow(d.name + (extra ? ' · ' + extra : ''), m.id === cur, modelPrice(m));
+    // Name what makes each one different, or DeepSeek V4.1 Flash and its 1214 version read as the same row.
+    const extra = modelTag(m);
+    const r = menuRow(d.name, m.id === cur, modelPrice(m));
     r.dataset.id = m.id;
+    // The tag sits apart and never shrinks: a long name gives way, not the 1214 or TEE that tells rows apart.
+    if (extra) { const nm = r.querySelector('.nm'); nm.textContent = ''; nm.classList.add('two'); nm.append(el('span', 'nmt', esc(d.name)), el('span', 'vt', esc(extra))); r.title = m.id; }
     const sh = shareInfo(m.id);
     if (sh) { const b = el('span', 'shr', 'shares data'); b.title = shareSentence(m.id, sh); r.querySelector('.nm').after(b); }
     // A model on this PC: how fast it writes here, as measured when it was first loaded.

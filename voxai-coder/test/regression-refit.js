@@ -145,11 +145,11 @@ async function drain(gen) {
     const HTML = read('src/renderer/index.html');
     const grab = (sig) => { const m = new RegExp('function ' + sig + '\\([^)]*\\)\\{[\\s\\S]*?\\n\\}').exec(HTML); return m ? m[0] : ''; };
     const consts = ['MODEL_DATE_TAIL', 'EFFORT_ORDER'].map((k) => (new RegExp('const ' + k + ' = [^;]*;').exec(HTML) || [''])[0]).join('\n');
-    const src = [consts, ...['stepSummary', 'describeModel', 'browseModelIds', 'reasoningKeys', 'nearestKey', 'reasoningDefault', 'resolveReasoning', 'contextWarning', 'per1M'].map(grab)].join('\n');
+    const src = ['var MODEL_TAGS = null;', consts, ...['stepSummary', 'describeModel', 'browseModelIds', 'modelTag', 'reasoningKeys', 'nearestKey', 'reasoningDefault', 'resolveReasoning', 'contextWarning', 'per1M'].map(grab)].join('\n');
     const ctx = { module: {} };
     vm.createContext(ctx);
     let loaded = true;
-    try { new vm.Script(src + '\nmodule.exports = { stepSummary, describeModel, browseModelIds, reasoningKeys, resolveReasoning, contextWarning, per1M };').runInContext(ctx); }
+    try { new vm.Script(src + '\nmodule.exports = { stepSummary, describeModel, browseModelIds, modelTag, reasoningKeys, resolveReasoning, contextWarning, per1M };').runInContext(ctx); }
     catch (e) { loaded = false; check('renderer helpers load', false, e.message); }
     if (loaded) {
       const R = ctx.module.exports;
@@ -172,7 +172,12 @@ async function drain(gen) {
         { id: 'deepseek/deepseek-v4-flash:nitro', name: 'DeepSeek: DeepSeek V4 Flash (nitro)' },
         { id: 'x/y', name: 'X: Y' }, { id: 'x/y:free', name: 'X: Y (free)' },
       ]);
-      check('one row per model: the one that follows updates', [...ids].sort().join(',') === ['~deepseek/deepseek-v4-flash-latest', 'x/y', 'x/y:free'].sort().join(','), [...ids]);
+      check('every version is listed, batch only left out', [...ids].sort().join(',') === ['~deepseek/deepseek-v4-flash-latest', 'deepseek/deepseek-v4-flash', 'deepseek/deepseek-v4-flash-0731', 'deepseek/deepseek-v4-flash:nitro', 'x/y', 'x/y:free'].sort().join(','), [...ids]);
+      const ctxTags = ctx.module.exports.modelTag;
+      const tags = ['~deepseek/deepseek-v4-flash-latest', 'deepseek/deepseek-v4-flash-0731', 'deepseek/deepseek-v4-flash:nitro', 'x/y:free'].map((id) => ctxTags({ id }));
+      check('each version says what sets it apart', tags.join('|') === 'latest|0731|nitro|free', tags);
+      const ids2 = R.browseModelIds([{ id: 'a/m-1017', name: 'A: M 1017' }, { id: 'a/m-1017:tee', name: 'A: M 1017' }, { id: 'a/m-1017:batch', name: 'A: M 1017 (batch)' }]);
+      check('a TEE version is its own row, batch is not', [...ids2].sort().join(',') === 'a/m-1017,a/m-1017:tee' && ctxTags({ id: 'a/m-1017:tee' }) === '1017 TEE', [...ids2, ctxTags({ id: 'a/m-1017:tee' })]);
 
       const dsv4 = { supported_efforts: ['max', 'high', 'low'], default_effort: 'high', default_enabled: true, mandatory: false };
       check('menu rows come from the catalogue', R.reasoningKeys(dsv4).join(',') === 'none,low,high,max', R.reasoningKeys(dsv4));
