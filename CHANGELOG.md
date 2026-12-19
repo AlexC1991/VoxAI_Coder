@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.90 (2026-12-19)
+
+Every model version now shows in the picker: dated releases, TEE and latest versions each get a short tag (only batch stays out).
+
 ## 0.2.89 (2026-12-07)
 
 Statistics: each model's wait, speed, cache and cost, a run journal and Compare. Every model thinks at its own default until you pick a level for it. Team fits the input bar again. No false cache warning after loading tools.
